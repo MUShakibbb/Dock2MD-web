@@ -1,0 +1,54 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Interactive 3D Playgrounds',
+    description: 'Run Dock2MD live in your browser: ligand reconstruction, complex generation, and live PLIP 3.0.0 existing-docking triage with 3Dmol.js.',
+    template: 'splash',
+  }}
+>
+  <div class="d2m-playground-shell">
+    <p class="mb-6 max-w-3xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+      Every playground below executes the <strong>real <code>dock2md</code> CLI</strong> inside a stateless,
+      ephemeral container pinned to <code>conda-forge</code> <code>openbabel=3.1.1</code> + <code>plip=3.0.0</code>
+      + <code>rdkit</code> — never a simplified browser approximation. Uploaded files are discarded immediately
+      after each response.
+    </p>
+
+    <CardGrid>
+      <LinkCard
+        title="1. Ligand Reconstruction & Stereo Gate"
+        description="Run dock2md reconstruct-ligand on a complex PDB or docked pose + reference SDF/SMILES. Compare a clean (R)-Donepezil reconstruction against a live ChiralInversionError refusal in 3D."
+        href="/playground/reconstruct/"
+      />
+      <LinkCard
+        title="2. Complex Generation (build)"
+        description="Combine receptor PDB + Vina/Smina/GNINA pose + reference chemistry under strict --mode md gates. Inspect the 3D binding pocket and download the SHA-256-verified complex."
+        href="/playground/complex/"
+      />
+      <LinkCard
+        title="3. Existing-Docking + Live PLIP 3.0.0 & Ranking"
+        description="Edit workflow_existing_docking.yaml, lint configs in <1s with validate-config, run live PLIP 3.0.0 on multi-pose docking outputs, and inspect toggleable dashed 3D contacts + final_ranking.csv."
+        href="/playground/existing-docking/"
+      />
+    </CardGrid>
+
+    <div class="mt-8 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
+      <strong>Need GPU Docking or Long Molecular Dynamics?</strong> Heavy library screens and GROMACS/OpenMM GPU
+      trajectories run cleanly on free T4 GPUs via our{' '}
+      <a
+        href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
+        class="font-semibold text-teal-700 underline dark:text-teal-300"
+      >
+        Google Colab companion notebook
+      </a>{' '}
+      or locally via the{' '}
+      <a href="/getting-started/installation/" class="font-semibold text-teal-700 underline dark:text-teal-300">
+        Dock2MD CLI
+      </a>.
+    </div>
+  </div>
+</StarlightPage>

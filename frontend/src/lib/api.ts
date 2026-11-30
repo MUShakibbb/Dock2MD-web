@@ -1,0 +1,91 @@
+import type {
+  BuildResponse,
+  ExistingDockingResponse,
+  HealthResponse,
+  ReconstructResponse,
+  SamplesCatalog,
+  ValidateConfigResponse,
+} from './types';
+
+export function getApiBase(): string {
+  const configured = (import.meta.env.PUBLIC_API_URL as string | undefined)?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
+    return 'http://127.0.0.1:8000';
+  }
+  return 'https://dock2md-api.onrender.com';
+}
+
+async function fetchJson<T>(path: string, init?: RequestInit, timeoutMs = 68_000): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${getApiBase()}${path}`, {
+      ...init,
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let payload: unknown;
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = { detail: text || `HTTP ${res.status}` };
+    }
+    if (!res.ok) {
+      const detail =
+        typeof payload === 'object' && payload && 'detail' in payload
+          ? String((payload as { detail: unknown }).detail)
+          : `Request failed with HTTP ${res.status}`;
+      throw new Error(detail);
+    }
+    return payload as T;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'Request timed out while waiting for the free compute container. If it was asleep, click Run once more now that it has woken up.'
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return fetchJson<HealthResponse>('/health', { method: 'GET' }, 70_000);
+}
+
+export function fetchSamples(): Promise<SamplesCatalog> {
+  return fetchJson<SamplesCatalog>('/api/samples', { method: 'GET' }, 30_000);
+}
+
+export function postReconstruct(formData: FormData): Promise<ReconstructResponse> {
+  return fetchJson<ReconstructResponse>('/api/reconstruct', { method: 'POST', body: formData });
+}
+
+export function postBuild(formData: FormData): Promise<BuildResponse> {
+  return fetchJson<BuildResponse>('/api/build', { method: 'POST', body: formData });
+}
+
+export function postExistingDocking(formData: FormData): Promise<ExistingDockingResponse> {
+  return fetchJson<ExistingDockingResponse>('/api/existing-docking', { method: 'POST', body: formData });
+}
+
+export function postValidateConfig(yamlText: string, kind = 'interactions'): Promise<ValidateConfigResponse> {
+  const fd = new FormData();
+  fd.append('yaml_text', yamlText);
+  fd.append('kind', kind);
+  return fetchJson<ValidateConfigResponse>('/api/validate-config', { method: 'POST', body: fd }, 30_000);
+}
+
+export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

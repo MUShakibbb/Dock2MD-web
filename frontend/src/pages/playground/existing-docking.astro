@@ -1,0 +1,21 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import ExistingDockingPlayground from '../../components/ExistingDockingPlayground';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: '3. Existing-Docking Analysis + Live PLIP 3.0.0',
+    description: 'Edit workflow_existing_docking.yaml, lint it with validate-config, run real PLIP 3.0.0 on docked poses, and inspect dashed 3D interactions and rankings.',
+    template: 'splash',
+  }}
+>
+  <div class="d2m-playground-shell">
+    <p class="mb-4 max-w-4xl text-sm text-slate-600 dark:text-slate-300">
+      Edit <code>workflow_existing_docking.yaml</code>, test fail-loud <code>dock2md validate-config</code>
+      checks in under 1 second, or run real <strong>PLIP 3.0.0 + Open Babel 3.1.1</strong> on AChE–Donepezil
+      Vina poses (or your own receptor + docking upload) with toggleable dashed 3D contacts and ranked tables.
+    </p>
+    <ExistingDockingPlayground client:only="react" />
+  </div>
+</StarlightPage>

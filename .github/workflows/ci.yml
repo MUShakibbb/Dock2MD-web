@@ -1,0 +1,43 @@
+name: Dock2MD-web CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci || npm install
+      - run: npm run build
+      - name: Verify SEO & AI-agent discovery assets exist in dist/
+        run: |
+          test -f dist/index.html
+          test -f dist/robots.txt
+          test -f dist/llms.txt
+          test -f dist/llms-full.txt
+          test -f dist/sitemap-index.xml
+          test -f dist/playground/index.html
+          test -f dist/playground/reconstruct/index.html
+          test -f dist/playground/complex/index.html
+          test -f dist/playground/existing-docking/index.html
+
+  backend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check backend Python syntax
+        run: python -m py_compile backend/app/*.py backend/tests/*.py

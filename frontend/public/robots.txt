@@ -1,0 +1,30 @@
+# Dock2MD Guide & Live Playgrounds — Welcome Search Engines & AI Agents
+User-agent: *
+Allow: /
+
+# Explicitly welcome AI search & coding-agent crawlers
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+# Sitemap & LLM-friendly documentation entry points
+Sitemap: https://dock2md.pages.dev/sitemap-index.xml
+# Structured AI guide: https://dock2md.pages.dev/llms.txt
+# Full single-file technical reference: https://dock2md.pages.dev/llms-full.txt

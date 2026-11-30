@@ -1,0 +1,22 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import ReconstructPlayground from '../../components/ReconstructPlayground';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: '1. Ligand Reconstruction & Stereo Gate',
+    description: 'Live dock2md reconstruct-ligand playground: restore bond orders, formal charges, and verified explicit hydrogens with 3Dmol.js inspection.',
+    template: 'splash',
+  }}
+>
+  <div class="d2m-playground-shell">
+    <p class="mb-4 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
+      Test Dock2MD's <strong>authority separation</strong> live: heavy-atom coordinates come strictly from the
+      pose, while bond orders, formal charge, protonation, and declared stereocentres come strictly from your
+      reference ligand (<code>-l</code>). Try the inverted enantiomer preset to see a real{' '}
+      <code>ChiralInversionError</code> refusal.
+    </p>
+    <ReconstructPlayground client:only="react" />
+  </div>
+</StarlightPage>

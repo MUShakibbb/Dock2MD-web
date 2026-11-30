@@ -1,0 +1,21 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import BuildPlayground from '../../components/BuildPlayground';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: '2. Complex Generation (dock2md build)',
+    description: 'Live dock2md build playground: merge receptor PDB + docked pose + reference chemistry under fail-loud MD-mode gates with 3Dmol.js inspection.',
+    template: 'splash',
+  }}
+>
+  <div class="d2m-playground-shell">
+    <p class="mb-4 max-w-3xl text-sm text-slate-600 dark:text-slate-300">
+      Generate a verified protein–ligand complex from a receptor PDB and bondless docking pose (Vina, Smina,
+      GNINA, AutoDock4, rDock, GOLD, or generic). Inspect the 3D binding pocket and download the verified
+      <code>.pdb</code> alongside its SHA-256 checksum.
+    </p>
+    <BuildPlayground client:only="react" />
+  </div>
+</StarlightPage>

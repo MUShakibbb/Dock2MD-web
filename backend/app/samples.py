@@ -1,0 +1,331 @@
+"""Curated real Dock2MD sample presets bundled with the backend."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+SAMPLE_DIR = Path(__file__).resolve().parent.parent / "sample_data"
+
+
+RECONSTRUCT_SAMPLES: dict[str, dict[str, Any]] = {
+    "ache_donepezil_clean": {
+        "id": "ache_donepezil_clean",
+        "title": "AChE (4EY7) + Donepezil — Clean R-Enantiomer",
+        "badge": "Expected: Pass",
+        "expected_outcome": "success",
+        "description": (
+            "Real AChE–Donepezil complex with matching (R)-Donepezil reference SDF. "
+            "Restores bond orders, aromaticity, and MMFF-optimized explicit hydrogens (57 atoms, 28 heavy)."
+        ),
+        "pose_file": "ache_complex.pdb",
+        "pose_kind": "complex",
+        "reference_file": "ache_donepezil_ref.sdf",
+    },
+    "ache_donepezil_inverted": {
+        "id": "ache_donepezil_inverted",
+        "title": "AChE (4EY7) + Inverted Enantiomer Ref (Chiral Conflict)",
+        "badge": "Expected: ChiralInversionError",
+        "expected_outcome": "refused",
+        "description": (
+            "Same (R)-Donepezil 3D pose paired against the opposite (S)-enantiomer reference. "
+            "Demonstrates Dock2MD's realised-geometry stereochemical gate refusing silent inversion on C6."
+        ),
+        "pose_file": "ache_complex.pdb",
+        "pose_kind": "complex",
+        "reference_file": "ache_donepezil_inverted.sdf",
+    },
+    "t4l_basic_clean": {
+        "id": "t4l_basic_clean",
+        "title": "T4 Lysozyme — Bundled Example Complex",
+        "badge": "Expected: Pass",
+        "expected_outcome": "success",
+        "description": (
+            "Lightweight complex from Dock2MD's examples/protein-ligand-basic directory "
+            "demonstrating fast chemistry transfer onto a docked PDB complex."
+        ),
+        "pose_file": "t4l_complex.pdb",
+        "pose_kind": "complex",
+        "reference_file": "t4l_reference.sdf",
+    },
+}
+
+
+BUILD_SAMPLES: dict[str, dict[str, Any]] = {
+    "ache_build_clean": {
+        "id": "ache_build_clean",
+        "title": "AChE (4EY7) + Vina PDBQT + Donepezil Ref SDF",
+        "badge": "Expected: Pass (MD Mode)",
+        "expected_outcome": "success",
+        "description": (
+            "Combines the AChE receptor PDB with Vina pose 1 (.pdbqt, bond-order-lossy) "
+            "and restores full chemistry + explicit hydrogens from the reference SDF."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_file": "ache_donepezil_docking.pdbqt",
+        "reference_file": "ache_donepezil_ref.sdf",
+        "engine": "vina",
+        "mode": "md",
+        "pose": "1",
+    },
+    "ache_build_inverted": {
+        "id": "ache_build_inverted",
+        "title": "AChE (4EY7) + Vina PDBQT + Inverted Enantiomer Ref",
+        "badge": "Expected: Refusal (Stereo Gate)",
+        "expected_outcome": "refused",
+        "description": (
+            "Passes the opposite (S)-enantiomer reference to `dock2md build --mode md`. "
+            "Dock2MD refuses before writing an invalid complex."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_file": "ache_donepezil_docking.pdbqt",
+        "reference_file": "ache_donepezil_inverted.sdf",
+        "engine": "vina",
+        "mode": "md",
+        "pose": "1",
+    },
+    "ache_build_missing_ref": {
+        "id": "ache_build_missing_ref",
+        "title": "AChE (4EY7) + Vina PDBQT Without Reference (MD Mode)",
+        "badge": "Expected: Refusal (No Reference)",
+        "expected_outcome": "refused",
+        "description": (
+            "Invokes `dock2md build --mode md` on a bondless Vina PDBQT without `-l`. "
+            "Demonstrates authority separation refusing chemistry guessing for MD."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_file": "ache_donepezil_docking.pdbqt",
+        "reference_file": None,
+        "engine": "vina",
+        "mode": "md",
+        "pose": "1",
+    },
+}
+
+
+EXISTING_DOCKING_SAMPLES: dict[str, dict[str, Any]] = {
+    "ache_donepezil_live_plip": {
+        "id": "ache_donepezil_live_plip",
+        "title": "AChE (4EY7) + Donepezil Vina Poses 1–3 (Live PLIP 3.0.0)",
+        "badge": "Live PLIP + 3D Contacts",
+        "mode": "docking",
+        "description": (
+            "Runs the full `workflow_existing_docking.yaml` pipeline live: reconstructs poses 1–3 "
+            "against AChE, runs real PLIP 3.0.0 + Open Babel 3.1.1, exports 3D interaction coordinates, "
+            "and ranks candidates."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_file": "ache_donepezil_docking.pdbqt",
+        "reference_file": "ache_donepezil_ref.sdf",
+        "engine": "vina",
+        "pose": "1-3",
+        "yaml_template": """docking:
+  enabled: true
+  receptor: receptor.pdb
+  path: docking/
+  ligand_dir: ligands/
+
+engine: vina
+pose: 1-3
+
+complex_generation:
+  include_hetatm: false
+  validate: true
+
+binding_requirements:
+  enabled: false
+  mode: filter
+  essential_residues:
+    - residue: A:TRP86
+      interaction: pi_stacking
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.60
+    hydrogen_bonds:
+      weight: 0.40
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  keep_complexes: output/complexes
+  run_manifest: output/run_manifest.json
+""",
+    },
+    "ache_csv_rerank": {
+        "id": "ache_csv_rerank",
+        "title": "3-Compound AChE Dataset (Instant interactions_csv Re-Ranking)",
+        "badge": "Instant Re-Ranking (<1s)",
+        "mode": "interactions_csv",
+        "description": (
+            "Uses Dock2MD's `interactions_csv:` mode to skip PLIP and test ranking strategies, "
+            "metric weights, and essential-residue filters (`A:PHE295`, `A:TRP86`, `A:TYR341`) "
+            "in milliseconds."
+        ),
+        "interactions_csv": "sample_interactions.csv",
+        "summary_csv": "sample_interactions.summary.csv",
+        "coordinates_csv": "sample_interactions.coordinates.csv",
+        "receptor_file": "ache_receptor.pdb",
+        "yaml_template": """receptor: receptor.pdb
+
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+binding_requirements:
+  enabled: true
+  mode: filter
+  essential_residues:
+    - residue: A:PHE295
+      interaction: hydrogen_bond
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.50
+    hydrogen_bonds:
+      weight: 0.30
+    important_residue_coverage:
+      enabled: true
+      weight: 0.20
+      residues:
+        - A:PHE295
+        - A:TRP86
+        - A:TYR341
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  run_manifest: output/run_manifest.json
+""",
+    },
+}
+
+
+CONFIG_VALIDATION_SAMPLES: dict[str, dict[str, Any]] = {
+    "valid_existing_docking": {
+        "id": "valid_existing_docking",
+        "title": "Valid Existing-Docking YAML (AChE Receptor)",
+        "expected_outcome": "success",
+        "kind": "interactions",
+        "yaml": EXISTING_DOCKING_SAMPLES["ache_csv_rerank"]["yaml_template"],
+    },
+    "invalid_mistyped_residue": {
+        "id": "invalid_mistyped_residue",
+        "title": "Mistyped Residue A:ALA295 (Actual: PHE295)",
+        "expected_outcome": "refused",
+        "kind": "interactions",
+        "yaml": """receptor: receptor.pdb
+
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+binding_requirements:
+  enabled: true
+  mode: filter
+  essential_residues:
+    - residue: A:ALA295
+      interaction: hydrogen_bond
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.60
+    hydrogen_bonds:
+      weight: 0.40
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+""",
+    },
+    "invalid_placeholder": {
+        "id": "invalid_placeholder",
+        "title": "Unedited A:*** Placeholder (Load-Time Refusal)",
+        "expected_outcome": "refused",
+        "kind": "interactions",
+        "yaml": """interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.50
+    important_residue_coverage:
+      enabled: true
+      weight: 0.50
+      residues:
+        - A:***
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+""",
+    },
+    "invalid_unknown_key": {
+        "id": "invalid_unknown_key",
+        "title": "Typo / Unknown YAML Key (Fail-Loud Schema Check)",
+        "expected_outcome": "refused",
+        "kind": "interactions",
+        "yaml": """interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+ranking:
+  enabled: true
+  stratgey: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 1.0
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+""",
+    },
+}
+
+
+def sample_path(filename: str) -> Path:
+    path = (SAMPLE_DIR / filename).resolve()
+    if path.parent != SAMPLE_DIR.resolve() or not path.exists():
+        raise FileNotFoundError(f"Sample file not found: {filename}")
+    return path
+
+
+def list_all_samples() -> dict[str, Any]:
+    def _public(entries: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for item in entries.values():
+            out.append(
+                {
+                    k: v
+                    for k, v in item.items()
+                    if not k.endswith("_file")
+                    and k not in ("interactions_csv", "summary_csv", "coordinates_csv")
+                }
+            )
+        return out
+
+    return {
+        "reconstruct": _public(RECONSTRUCT_SAMPLES),
+        "build": _public(BUILD_SAMPLES),
+        "existing_docking": _public(EXISTING_DOCKING_SAMPLES),
+        "validate_config": list(CONFIG_VALIDATION_SAMPLES.values()),
+    }
