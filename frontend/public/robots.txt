@@ -25,6 +25,6 @@ User-agent: Applebot-Extended
 Allow: /
 
 # Sitemap & LLM-friendly documentation entry points
-Sitemap: https://dock2md.pages.dev/sitemap-index.xml
-# Structured AI guide: https://dock2md.pages.dev/llms.txt
-# Full single-file technical reference: https://dock2md.pages.dev/llms-full.txt
+Sitemap: https://dock2md-guide.misbahuddinshakib3.workers.dev/sitemap-index.xml
+# Structured AI guide: https://dock2md-guide.misbahuddinshakib3.workers.dev/llms.txt
+# Full single-file technical reference: https://dock2md-guide.misbahuddinshakib3.workers.dev/llms-full.txt
