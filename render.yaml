@@ -9,7 +9,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: CORS_ORIGINS
-        value: "https://dock2md-guide.misbahuddinshakib3.workers.dev,http://localhost:4321,http://127.0.0.1:4321"
+        value: "https://dock2md.pages.dev,http://localhost:4321,http://127.0.0.1:4321"
       - key: MAX_UPLOAD_MB
         value: "4"
       - key: MAX_LIVE_POSES

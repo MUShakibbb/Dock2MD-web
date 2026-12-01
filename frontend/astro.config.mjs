@@ -3,7 +3,7 @@ import starlight from '@astrojs/starlight';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
-const SITE_URL = process.env.PUBLIC_SITE_URL || 'https://dock2md-guide.misbahuddinshakib3.workers.dev';
+const SITE_URL = process.env.PUBLIC_SITE_URL || 'https://dock2md.pages.dev';
 
 const softwareJsonLd = {
   '@context': 'https://schema.org',
