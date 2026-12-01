@@ -8,13 +8,13 @@ In Dock2MD, an anticipated configuration, chemistry, or structural defect is a *
 ## 1. Three Contract Surfaces
 
 ```text title="Where Dock2MD stops before bad state propagates"
-  YAML / CLI flags ──▶ [Surface 1 · Config]      unknown keys, placeholders, bad profiles
-         │
-         ▼
-  Pose + Reference ──▶ [Surface 2 · Chemistry]   stereo inversion, bad H, covalent contact
-         │
-         ▼
-  Receptor + MD    ──▶ [Surface 3 · Integrity]   chain gaps, steric clash, metals, PLIP pin
+YAML / CLI ──▶ [Surface 1 · Config]    keys, placeholders, YAML
+     │
+     ▼
+Pose + Ref ──▶ [Surface 2 · Chemistry] stereo, H-face, covalent
+     │
+     ▼
+Receptor   ──▶ [Surface 3 · Integrity] gaps, clashes, metals
 ```
 
 | Surface | Commands | Core Checks | Key Exceptions |
