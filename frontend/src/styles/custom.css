@@ -60,3 +60,31 @@
   background: rgba(100, 116, 139, 0.45);
   border-radius: 9999px;
 }
+
+/* GitHub-Light interactive YAML editor overlay (pixel-exact metrics across pre & textarea) */
+.d2m-gh-editor-layer {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 20px;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+  font-weight: 400;
+  font-variant-ligatures: none;
+}
+
+.d2m-gh-textarea {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: #0969da !important;
+  background: transparent !important;
+  resize: none;
+  outline: none !important;
+  border: 0 !important;
+}
+
+.d2m-gh-textarea::selection {
+  background: rgba(9, 105, 218, 0.22);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}

@@ -10,6 +10,8 @@ export interface RuntimeVersions {
 export interface HealthResponse {
   status: string;
   max_upload_mb: number;
+  max_batch_upload_mb?: number;
+  max_live_poses?: number;
   versions: RuntimeVersions;
 }
 
@@ -18,13 +20,14 @@ export interface SamplePreset {
   title: string;
   badge?: string;
   expected_outcome?: 'success' | 'refused';
-  mode?: 'docking' | 'interactions_csv';
+  mode?: 'docking' | 'complexes' | 'interactions_csv';
   kind?: string;
   description?: string;
   pose_kind?: string;
   engine?: string;
   pose?: string;
   yaml_template?: string;
+  profile_csv_text?: string;
   yaml?: string;
 }
 
@@ -135,16 +138,40 @@ export interface RankingRow {
 }
 
 export interface ExistingDockingResponse extends BaseOutcome {
-  mode: 'docking' | 'interactions_csv';
+  mode: 'docking' | 'complexes' | 'interactions_csv';
+  job_id?: string;
+  has_zip?: boolean;
   sanitized_yaml?: string;
   interactions: InteractionRow[];
+  interactions_total?: number;
   summary: Record<string, string>[];
+  summary_total?: number;
   coordinates: CoordinateRow[];
+  coordinates_total?: number;
   ranking: RankingRow[];
+  ranking_total?: number;
+  complex_keys?: string[];
   complexes: Record<string, string>;
   run_manifest?: Record<string, unknown> | null;
   provenance_md?: string | null;
   citation_txt?: string | null;
+}
+
+export interface JobCreateResponse {
+  job_id: string;
+  status: 'queued' | 'running' | 'done' | 'error';
+  max_live_poses: number;
+}
+
+export interface JobStatusResponse {
+  job_id: string;
+  status: 'queued' | 'running' | 'done' | 'error';
+  poses_completed: number;
+  total_files: number;
+  last_log: string;
+  elapsed_sec: number;
+  error?: string | null;
+  result?: ExistingDockingResponse;
 }
 
 export interface ValidateConfigResponse extends BaseOutcome {}

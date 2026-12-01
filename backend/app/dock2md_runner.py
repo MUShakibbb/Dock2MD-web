@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -18,17 +19,22 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
 DOCK2MD_PYTHON = os.environ.get("DOCK2MD_PYTHON", sys.executable)
-CMD_TIMEOUT_SEC = int(os.environ.get("CMD_TIMEOUT_SEC", "55"))
-MAX_LIVE_POSES = int(os.environ.get("MAX_LIVE_POSES", "10"))
+CMD_TIMEOUT_SEC = int(os.environ.get("CMD_TIMEOUT_SEC", "60"))
+JOB_TIMEOUT_SEC = int(os.environ.get("JOB_TIMEOUT_SEC", "900"))
+MAX_LIVE_POSES = int(os.environ.get("MAX_LIVE_POSES", "150"))
+MAX_ZIP_EXTRACT_BYTES = 45 * 1024 * 1024
+MAX_BATCH_FILES = 150
 
 _OUTCOME_RE = re.compile(r"DOCK2MD_OUTCOME:\s*(\S+)(.*)")
 _SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_POSE_DONE_RE = re.compile(r"interaction\(s\)\s+recorded", re.IGNORECASE)
 
 
 def _safe_filename(name: str, fallback: str) -> str:
@@ -39,6 +45,49 @@ def _safe_filename(name: str, fallback: str) -> str:
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def expand_uploaded_files(
+    items: list[tuple[str, bytes]],
+    *,
+    allowed_exts: tuple[str, ...],
+    max_files: int = MAX_BATCH_FILES,
+) -> list[tuple[str, bytes]]:
+    """Expand raw uploads and `.zip` archives safely (blocking zip-slip & huge bombs)."""
+    out: list[tuple[str, bytes]] = []
+    total_extracted = 0
+
+    for fname, fbytes in items:
+        low = (fname or "").lower()
+        if low.endswith(".zip"):
+            try:
+                zf = zipfile.ZipFile(io.BytesIO(fbytes))
+            except zipfile.BadZipFile as exc:
+                raise ValueError(f"Invalid ZIP archive '{fname}': {exc}") from exc
+            with zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    member = info.filename
+                    if member.startswith("__MACOSX/") or "/__MACOSX/" in member or Path(member).name.startswith("."):
+                        continue
+                    ext = Path(member).suffix.lower()
+                    if allowed_exts and ext not in allowed_exts:
+                        continue
+                    if info.file_size > 15 * 1024 * 1024 or total_extracted + info.file_size > MAX_ZIP_EXTRACT_BYTES:
+                        raise ValueError("ZIP archive uncompressed contents exceed the 45 MB safety limit.")
+                    data = zf.read(info)
+                    total_extracted += len(data)
+                    out.append((_safe_filename(Path(member).name, f"item{ext}"), data))
+                    if len(out) >= max_files:
+                        return out
+        else:
+            ext = Path(fname).suffix.lower()
+            if not allowed_exts or ext in allowed_exts:
+                out.append((_safe_filename(fname, f"item{allowed_exts[0] if allowed_exts else '.dat'}"), fbytes))
+                if len(out) >= max_files:
+                    return out
+    return out
 
 
 def _parse_outcome(returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
@@ -103,8 +152,50 @@ def _run_cli(args: list[str], cwd: Path, timeout: int = CMD_TIMEOUT_SEC) -> tupl
         return 124, out, f"{err}\nERROR: Command exceeded web playground timeout ({timeout}s).", elapsed
 
 
+def _run_cli_streaming(
+    args: list[str],
+    cwd: Path,
+    timeout: int = JOB_TIMEOUT_SEC,
+    on_progress: Callable[[int, str], None] | None = None,
+) -> tuple[int, str, str, float]:
+    """Run CLI with real-time stderr streaming for async multi-pose PLIP jobs."""
+    cmd = [DOCK2MD_PYTHON, "-m", "dock2md", *args]
+    t0 = time.perf_counter()
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
+    stderr_lines: list[str] = []
+    poses_done = 0
+    assert proc.stderr is not None and proc.stdout is not None
+
+    try:
+        for line in proc.stderr:
+            stderr_lines.append(line)
+            if _POSE_DONE_RE.search(line):
+                poses_done += 1
+            if on_progress and line.strip():
+                on_progress(poses_done, line.strip())
+            if time.perf_counter() - t0 > timeout:
+                proc.kill()
+                stderr_lines.append(f"\nERROR: Job exceeded maximum runtime ({timeout}s).\n")
+                return 124, proc.stdout.read(), "".join(stderr_lines), round(time.perf_counter() - t0, 3)
+        remaining = max(1.0, timeout - (time.perf_counter() - t0))
+        stdout_text = proc.stdout.read()
+        rc = proc.wait(timeout=remaining)
+        return rc, stdout_text, "".join(stderr_lines), round(time.perf_counter() - t0, 3)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        stderr_lines.append(f"\nERROR: Job exceeded maximum runtime ({timeout}s).\n")
+        return 124, "", "".join(stderr_lines), round(time.perf_counter() - t0, 3)
+
+
 def _smiles_to_sdf_bytes(smiles: str) -> bytes:
-    """Convert a user-supplied SMILES string into a 3D explicit-H SDF using RDKit."""
     script = (
         "import sys\n"
         "from rdkit import Chem\n"
@@ -123,19 +214,13 @@ def _smiles_to_sdf_bytes(smiles: str) -> bytes:
         "mol.SetProp('_Name', 'reference_from_smiles')\n"
         "sys.stdout.write(Chem.MolToMolBlock(mol) + '\\n$$$$\\n')\n"
     )
-    proc = subprocess.run(
-        [DOCK2MD_PYTHON, "-c", script, smiles],
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    proc = subprocess.run([DOCK2MD_PYTHON, "-c", script, smiles], capture_output=True, text=True, timeout=15)
     if proc.returncode != 0:
         raise ValueError(proc.stderr.strip() or "Failed to parse SMILES string.")
     return proc.stdout.encode("utf-8")
 
 
 def _inspect_sdf(sdf_path: Path) -> dict[str, Any]:
-    """Return atom counts, formula, net charge, and stereo centers via RDKit."""
     script = (
         "import json, sys\n"
         "from rdkit import Chem\n"
@@ -160,12 +245,7 @@ def _inspect_sdf(sdf_path: Path) -> dict[str, Any]:
         "}\n"
         "print(json.dumps(info))\n"
     )
-    proc = subprocess.run(
-        [DOCK2MD_PYTHON, "-c", script, str(sdf_path)],
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
+    proc = subprocess.run([DOCK2MD_PYTHON, "-c", script, str(sdf_path)], capture_output=True, text=True, timeout=15)
     if proc.returncode == 0 and proc.stdout.strip():
         try:
             return json.loads(proc.stdout.strip())
@@ -175,7 +255,6 @@ def _inspect_sdf(sdf_path: Path) -> dict[str, Any]:
 
 
 def probe_runtime_versions() -> dict[str, Any]:
-    """Inspect installed Dock2MD + scientific dependency versions cleanly."""
     script = (
         "import importlib.metadata as meta, json\n"
         "out = {}\n"
@@ -326,7 +405,6 @@ def run_build_complex(
         mode = "md"
     if engine not in ("vina", "smina", "gnina", "autodock4", "rdock", "gold", "generic"):
         engine = "vina"
-    # Restrict playground build to a single pose index for clean 3D rendering and low memory
     clean_pose = re.sub(r"[^0-9]", "", str(pose or "1")) or "1"
 
     with tempfile.TemporaryDirectory(prefix="d2m_build_") as tmp:
@@ -421,17 +499,33 @@ def run_build_complex(
         }
 
 
-def _read_csv_rows(path: Path, limit: int = 500) -> list[dict[str, str]]:
+def _read_csv_rows(path: Path, limit: int = 2500) -> tuple[list[dict[str, str]], int]:
     if not path.exists():
-        return []
+        return [], 0
     with path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
         reader = csv.DictReader(fh)
         rows = []
-        for idx, row in enumerate(reader):
-            if idx >= limit:
-                break
-            rows.append(dict(row))
-        return rows
+        total = 0
+        for row in reader:
+            total += 1
+            if len(rows) < limit:
+                rows.append(dict(row))
+        return rows, total
+
+
+def _count_poses_in_spec(pose_spec: str) -> int:
+    count = 0
+    for token in str(pose_spec).split(","):
+        token = token.strip()
+        if not token:
+            continue
+        m = re.fullmatch(r"(\d+)\s*-\s*(\d+)", token)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            count += max(1, hi - lo + 1)
+        elif token.isdigit():
+            count += 1
+    return max(1, count)
 
 
 def _sanitize_existing_docking_yaml(
@@ -440,15 +534,21 @@ def _sanitize_existing_docking_yaml(
     mode: str,
     receptor_rel: str | None,
     docking_dir_rel: str | None,
+    docking_file_count: int,
     ligand_dir_rel: str | None,
+    complexes_dir_rel: str | None,
     interactions_csv_rel: str | None,
+    scores_input_rel: str | None,
+    reference_pose_rel: str | None,
+    reference_ligand_rel: str | None,
+    profile_csv_rel: str | None,
+    keep_complexes: bool = True,
 ) -> tuple[dict[str, Any], str]:
-    """Parse user YAML safely, rewrite only file paths to the sandbox temp dir, and enforce pose cap."""
+    """Parse user YAML safely, rewrite only local paths to the job sandbox, and enforce the 150-pose ceiling."""
     data = yaml.safe_load(raw_yaml)
     if not isinstance(data, dict):
         raise ValueError("Workflow YAML must be a mapping at top level.")
 
-    # Never allow external network PubChem fetching or arbitrary filesystem path escapes
     if isinstance(data.get("identifier"), dict):
         data["identifier"]["fetch_pubchem"] = False
 
@@ -462,17 +562,46 @@ def _sanitize_existing_docking_yaml(
             data["docking"]["ligand_dir"] = ligand_dir_rel
         data.pop("complexes", None)
         data.pop("interactions_csv", None)
+        data.pop("receptor", None)
 
-        # Enforce pose count ceiling for web container latency/RAM protection
+        # Enforce total pose budget <= MAX_LIVE_POSES (150) fail-loudly (respecting selection.top_n)
         pose_spec = str(data.get("pose", "1-3"))
-        m_range = re.fullmatch(r"\s*(\d+)\s*-\s*(\d+)\s*", pose_spec)
-        if m_range:
-            lo, hi = int(m_range.group(1)), int(m_range.group(2))
-            if hi - lo + 1 > MAX_LIVE_POSES:
-                data["pose"] = f"{lo}-{lo + MAX_LIVE_POSES - 1}"
-        elif "," in pose_spec:
-            parts = [p.strip() for p in pose_spec.split(",") if p.strip()][:MAX_LIVE_POSES]
-            data["pose"] = ",".join(parts)
+        poses_per_file = _count_poses_in_spec(pose_spec)
+        est_total = poses_per_file * max(1, docking_file_count)
+        sel_blk = data.get("selection")
+        if isinstance(sel_blk, dict) and sel_blk.get("enabled", True):
+            top_n_blk = sel_blk.get("top_n")
+            if isinstance(top_n_blk, dict) and top_n_blk.get("enabled", True) and top_n_blk.get("value"):
+                try:
+                    tn = int(top_n_blk["value"])
+                    unit = str(sel_blk.get("unit", "compound")).strip().lower()
+                    est_total = min(est_total, tn if unit == "pose" else tn * poses_per_file)
+                except (TypeError, ValueError):
+                    pass
+        if est_total > MAX_LIVE_POSES:
+            raise ValueError(
+                f"Requested ~{est_total} poses ({docking_file_count} file(s) × {poses_per_file} pose(s) each), "
+                f"which exceeds the {MAX_LIVE_POSES}-pose web limit. Reduce `pose:`, upload fewer compounds, "
+                f"enable `selection.top_n`, or run locally with `dock2md interactions --config` for unlimited scale."
+            )
+    elif mode == "complexes":
+        prev_resname = (
+            data.get("complexes", {}).get("ligand_resname")
+            if isinstance(data.get("complexes"), dict)
+            else None
+        )
+        data["complexes"] = {
+            "enabled": True,
+            "path": complexes_dir_rel,
+            "ligand_resname": prev_resname,
+        }
+        if receptor_rel:
+            data["receptor"] = receptor_rel
+        data.pop("docking", None)
+        data.pop("interactions_csv", None)
+        # Dock2MD forbids any 'ranking' key in complexes mode (even enabled: false)
+        if isinstance(data.get("ranking"), dict) and data["ranking"].get("enabled") is False:
+            data.pop("ranking", None)
     else:
         data["interactions_csv"] = {
             "enabled": True,
@@ -483,22 +612,48 @@ def _sanitize_existing_docking_yaml(
         data.pop("docking", None)
         data.pop("complexes", None)
 
+    if scores_input_rel:
+        data["scores_input"] = scores_input_rel
+    else:
+        data["scores_input"] = None
+
+    # Wire reference_compound.pose / ligand_reference / profile_csv inside ranking.metrics.interaction_similarity
+    ranking_blk = data.get("ranking")
+    if isinstance(ranking_blk, dict) and isinstance(ranking_blk.get("metrics"), dict):
+        sim_blk = ranking_blk["metrics"].get("interaction_similarity") or ranking_blk["metrics"].get(
+            "fingerprint_similarity"
+        )
+        if isinstance(sim_blk, dict) and sim_blk.get("enabled", True) is not False:
+            if profile_csv_rel:
+                sim_blk["reference_compound"] = {"profile_csv": profile_csv_rel}
+                # Per interaction_profile.csv spec, geometry grading must stay off for curated profiles
+                if isinstance(sim_blk.get("geometry"), dict):
+                    sim_blk["geometry"]["enabled"] = False
+            elif reference_pose_rel:
+                rc_dict: dict[str, Any] = {"pose": reference_pose_rel}
+                if reference_ligand_rel:
+                    rc_dict["ligand_reference"] = reference_ligand_rel
+                sim_blk["reference_compound"] = rc_dict
+
     out_cfg: dict[str, Any] = {
         "interactions_csv": "output/interactions.csv",
         "run_manifest": "output/run_manifest.json",
     }
     ranking_enabled = isinstance(data.get("ranking"), dict) and data["ranking"].get("enabled", True) is not False
-    if ranking_enabled:
+    if ranking_enabled and mode != "complexes":
         out_cfg["final_ranking_csv"] = "output/final_ranking.csv"
     if mode == "docking":
-        out_cfg["keep_complexes"] = "output/complexes"
+        out_cfg["scores_output"] = "output/scores_output.csv"
+        if keep_complexes:
+            out_cfg["keep_complexes"] = "output/complexes"
     data["output"] = out_cfg
 
     sanitized_text = yaml.safe_dump(data, sort_keys=False)
     return data, sanitized_text
 
 
-def run_existing_docking(
+def execute_existing_docking_in_dir(
+    td: Path,
     *,
     yaml_text: str,
     mode: str,
@@ -506,150 +661,271 @@ def run_existing_docking(
     receptor_filename: str | None = None,
     docking_files: list[tuple[str, bytes]] | None = None,
     ligand_files: list[tuple[str, bytes]] | None = None,
+    complex_files: list[tuple[str, bytes]] | None = None,
     interactions_csv_bytes: bytes | None = None,
     summary_csv_bytes: bytes | None = None,
     coordinates_csv_bytes: bytes | None = None,
+    scores_input_bytes: bytes | None = None,
+    reference_pose_bytes: bytes | None = None,
+    reference_pose_filename: str | None = None,
+    reference_ligand_bytes: bytes | None = None,
+    reference_ligand_filename: str | None = None,
+    profile_csv_bytes: bytes | None = None,
+    keep_complexes: bool = True,
+    inline_complex_limit: int = 3,
+    timeout: int = JOB_TIMEOUT_SEC,
+    on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    with tempfile.TemporaryDirectory(prefix="d2m_exist_") as tmp:
-        td = Path(tmp)
-        receptor_rel = None
-        docking_dir_rel = None
-        ligand_dir_rel = None
-        interactions_csv_rel = None
+    receptor_rel = None
+    docking_dir_rel = None
+    ligand_dir_rel = None
+    complexes_dir_rel = None
+    interactions_csv_rel = None
+    scores_input_rel = None
+    reference_pose_rel = None
+    reference_ligand_rel = None
+    profile_csv_rel = None
+    dock_count = 0
 
-        if mode == "docking":
-            if not receptor_bytes or not docking_files:
-                return {
-                    "ok": False,
-                    "returncode": 2,
-                    "outcome": "invalid_input",
-                    "error": "Live PLIP docking mode requires a receptor PDB/PDBQT and at least one docking pose file.",
-                    "elapsed_sec": 0.0,
-                }
-            rec_name = _safe_filename(receptor_filename or "receptor.pdb", "receptor.pdb")
-            (td / rec_name).write_bytes(receptor_bytes)
-            receptor_rel = rec_name
+    if receptor_bytes:
+        rec_name = _safe_filename(receptor_filename or "receptor.pdb", "receptor.pdb")
+        (td / rec_name).write_bytes(receptor_bytes)
+        receptor_rel = rec_name
 
-            dock_dir = td / "docking"
-            dock_dir.mkdir()
-            for fname, fbytes in docking_files[:5]:
-                (dock_dir / _safe_filename(fname, "compound.pdbqt")).write_bytes(fbytes)
-            docking_dir_rel = "docking"
-
-            if ligand_files:
-                lig_dir = td / "ligands"
-                lig_dir.mkdir()
-                for fname, fbytes in ligand_files[:5]:
-                    (lig_dir / _safe_filename(fname, "compound.sdf")).write_bytes(fbytes)
-                ligand_dir_rel = "ligands"
-        else:
-            if not interactions_csv_bytes or not summary_csv_bytes:
-                return {
-                    "ok": False,
-                    "returncode": 2,
-                    "outcome": "invalid_input",
-                    "error": "interactions_csv mode requires interactions.csv and its companion interactions.summary.csv.",
-                    "elapsed_sec": 0.0,
-                }
-            prior_dir = td / "prior_run"
-            prior_dir.mkdir()
-            (prior_dir / "interactions.csv").write_bytes(interactions_csv_bytes)
-            (prior_dir / "interactions.summary.csv").write_bytes(summary_csv_bytes)
-            if coordinates_csv_bytes:
-                (prior_dir / "interactions.coordinates.csv").write_bytes(coordinates_csv_bytes)
-            interactions_csv_rel = "prior_run/interactions.csv"
-            if receptor_bytes:
-                rec_name = _safe_filename(receptor_filename or "receptor.pdb", "receptor.pdb")
-                (td / rec_name).write_bytes(receptor_bytes)
-                receptor_rel = rec_name
-
-        try:
-            _, sanitized_yaml = _sanitize_existing_docking_yaml(
-                yaml_text,
-                mode=mode,
-                receptor_rel=receptor_rel,
-                docking_dir_rel=docking_dir_rel,
-                ligand_dir_rel=ligand_dir_rel,
-                interactions_csv_rel=interactions_csv_rel,
-            )
-        except Exception as exc:
+    if mode == "docking":
+        if not receptor_bytes or not docking_files:
             return {
                 "ok": False,
                 "returncode": 2,
-                "outcome": "invalid_yaml",
-                "error": f"YAML parse error: {exc}",
+                "outcome": "invalid_input",
+                "error": "Live PLIP docking mode requires a receptor PDB/PDBQT and at least one docking file (or ZIP).",
                 "elapsed_sec": 0.0,
             }
+        try:
+            expanded_dock = expand_uploaded_files(
+                docking_files,
+                allowed_exts=(".pdbqt", ".sdf", ".sd", ".dlg", ".mol2", ".maegz", ".pdb"),
+                max_files=MAX_BATCH_FILES,
+            )
+        except ValueError as exc:
+            return {"ok": False, "returncode": 2, "outcome": "invalid_input", "error": str(exc), "elapsed_sec": 0.0}
+        if not expanded_dock:
+            return {
+                "ok": False,
+                "returncode": 2,
+                "outcome": "invalid_input",
+                "error": "No valid docking pose files (.pdbqt, .sdf, .dlg, .mol2) found in upload.",
+                "elapsed_sec": 0.0,
+            }
+        dock_dir = td / "docking"
+        dock_dir.mkdir(exist_ok=True)
+        for fname, fbytes in expanded_dock:
+            (dock_dir / fname).write_bytes(fbytes)
+        docking_dir_rel = "docking"
+        dock_count = len(expanded_dock)
 
-        cfg_path = td / "workflow_existing_docking.yaml"
-        cfg_path.write_text(sanitized_yaml, encoding="utf-8")
-
-        rc, stdout, stderr, elapsed = _run_cli(
-            ["interactions", "--config", cfg_path.name],
-            cwd=td,
-        )
-        parsed = _parse_outcome(rc, stdout, stderr)
-
-        out_dir = td / "output"
-        interactions = _read_csv_rows(out_dir / "interactions.csv")
-        summary = _read_csv_rows(out_dir / "interactions.summary.csv")
-        coordinates = _read_csv_rows(out_dir / "interactions.coordinates.csv")
-        ranking = _read_csv_rows(out_dir / "final_ranking.csv")
-
-        manifest = None
-        manifest_path = out_dir / "run_manifest.json"
-        if manifest_path.exists():
+        if ligand_files:
             try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                manifest = None
+                expanded_lig = expand_uploaded_files(
+                    ligand_files,
+                    allowed_exts=(".sdf", ".sd", ".mol", ".mol2"),
+                    max_files=MAX_BATCH_FILES,
+                )
+            except ValueError as exc:
+                return {"ok": False, "returncode": 2, "outcome": "invalid_input", "error": str(exc), "elapsed_sec": 0.0}
+            if expanded_lig:
+                lig_dir = td / "ligands"
+                lig_dir.mkdir(exist_ok=True)
+                for fname, fbytes in expanded_lig:
+                    (lig_dir / fname).write_bytes(fbytes)
+                ligand_dir_rel = "ligands"
+    elif mode == "complexes":
+        if not complex_files:
+            return {
+                "ok": False,
+                "returncode": 2,
+                "outcome": "invalid_input",
+                "error": "complexes mode requires at least one complex PDB file (or ZIP).",
+                "elapsed_sec": 0.0,
+            }
+        try:
+            expanded_comp = expand_uploaded_files(complex_files, allowed_exts=(".pdb",), max_files=MAX_BATCH_FILES)
+        except ValueError as exc:
+            return {"ok": False, "returncode": 2, "outcome": "invalid_input", "error": str(exc), "elapsed_sec": 0.0}
+        comp_in = td / "complexes_in"
+        comp_in.mkdir(exist_ok=True)
+        for fname, fbytes in expanded_comp:
+            (comp_in / fname).write_bytes(fbytes)
+        complexes_dir_rel = "complexes_in"
+    else:
+        if not interactions_csv_bytes or not summary_csv_bytes:
+            return {
+                "ok": False,
+                "returncode": 2,
+                "outcome": "invalid_input",
+                "error": "interactions_csv mode requires interactions.csv and its companion interactions.summary.csv.",
+                "elapsed_sec": 0.0,
+            }
+        prior_dir = td / "prior_run"
+        prior_dir.mkdir(exist_ok=True)
+        (prior_dir / "interactions.csv").write_bytes(interactions_csv_bytes)
+        (prior_dir / "interactions.summary.csv").write_bytes(summary_csv_bytes)
+        if coordinates_csv_bytes:
+            (prior_dir / "interactions.coordinates.csv").write_bytes(coordinates_csv_bytes)
+        interactions_csv_rel = "prior_run/interactions.csv"
 
-        provenance_md = (
-            (out_dir / "PROVENANCE.md").read_text(encoding="utf-8", errors="replace")
-            if (out_dir / "PROVENANCE.md").exists()
-            else None
+    if scores_input_bytes:
+        (td / "scores_input.csv").write_bytes(scores_input_bytes)
+        scores_input_rel = "scores_input.csv"
+
+    ref_dir = td / "reference"
+    if reference_pose_bytes:
+        ref_dir.mkdir(exist_ok=True)
+        rp_name = _safe_filename(reference_pose_filename or "known_binder.pdb", "known_binder.pdb")
+        (ref_dir / rp_name).write_bytes(reference_pose_bytes)
+        reference_pose_rel = f"reference/{rp_name}"
+        if reference_ligand_bytes:
+            rl_name = _safe_filename(reference_ligand_filename or "ligand_reference.sdf", "ligand_reference.sdf")
+            (ref_dir / rl_name).write_bytes(reference_ligand_bytes)
+            reference_ligand_rel = f"reference/{rl_name}"
+    if profile_csv_bytes:
+        ref_dir.mkdir(exist_ok=True)
+        (ref_dir / "interaction_profile.csv").write_bytes(profile_csv_bytes)
+        profile_csv_rel = "reference/interaction_profile.csv"
+
+    try:
+        _, sanitized_yaml = _sanitize_existing_docking_yaml(
+            yaml_text,
+            mode=mode,
+            receptor_rel=receptor_rel,
+            docking_dir_rel=docking_dir_rel,
+            docking_file_count=dock_count,
+            ligand_dir_rel=ligand_dir_rel,
+            complexes_dir_rel=complexes_dir_rel,
+            interactions_csv_rel=interactions_csv_rel,
+            scores_input_rel=scores_input_rel,
+            reference_pose_rel=reference_pose_rel,
+            reference_ligand_rel=reference_ligand_rel,
+            profile_csv_rel=profile_csv_rel,
+            keep_complexes=keep_complexes,
         )
-        citation_txt = (
-            (out_dir / "CITATION.txt").read_text(encoding="utf-8", errors="replace")
-            if (out_dir / "CITATION.txt").exists()
-            else None
-        )
-
-        # Return reconstructed complexes for 3Dmol.js live PLIP overlay (capped at 6 complexes for response size)
-        complexes: dict[str, str] = {}
-        comp_dir = out_dir / "complexes"
-        if comp_dir.exists():
-            for pdb_file in sorted(comp_dir.glob("*.pdb"))[:6]:
-                complexes[pdb_file.stem] = pdb_file.read_text(encoding="utf-8", errors="replace")
-
+    except Exception as exc:
         return {
-            **parsed,
-            "mode": mode,
-            "elapsed_sec": elapsed,
-            "cli_command": "dock2md interactions --config workflow_existing_docking.yaml",
-            "sanitized_yaml": sanitized_yaml,
-            "stdout": stdout.strip(),
-            "stderr": stderr.strip(),
-            "interactions": interactions,
-            "summary": summary,
-            "coordinates": coordinates,
-            "ranking": ranking,
-            "complexes": complexes,
-            "run_manifest": manifest,
-            "provenance_md": provenance_md,
-            "citation_txt": citation_txt,
+            "ok": False,
+            "returncode": 2,
+            "outcome": "invalid_yaml",
+            "error": f"YAML parse error: {exc}",
+            "elapsed_sec": 0.0,
         }
 
+    cfg_path = td / "workflow_existing_docking.yaml"
+    cfg_path.write_text(sanitized_yaml, encoding="utf-8")
 
-def run_validate_config(*, yaml_text: str, kind: str = "auto") -> dict[str, Any]:
+    rc, stdout, stderr, elapsed = _run_cli_streaming(
+        ["interactions", "--config", cfg_path.name],
+        cwd=td,
+        timeout=timeout,
+        on_progress=on_progress,
+    )
+    parsed = _parse_outcome(rc, stdout, stderr)
+
+    out_dir = td / "output"
+    interactions, interactions_total = _read_csv_rows(out_dir / "interactions.csv", limit=2500)
+    summary, summary_total = _read_csv_rows(out_dir / "interactions.summary.csv", limit=1000)
+    coordinates, coordinates_total = _read_csv_rows(out_dir / "interactions.coordinates.csv", limit=2500)
+    ranking, ranking_total = _read_csv_rows(out_dir / "final_ranking.csv", limit=1000)
+
+    manifest = None
+    manifest_path = out_dir / "run_manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            manifest = None
+
+    provenance_md = (
+        (out_dir / "PROVENANCE.md").read_text(encoding="utf-8", errors="replace")
+        if (out_dir / "PROVENANCE.md").exists()
+        else None
+    )
+    citation_txt = (
+        (out_dir / "CITATION.txt").read_text(encoding="utf-8", errors="replace")
+        if (out_dir / "CITATION.txt").exists()
+        else None
+    )
+
+    comp_dir = out_dir / "complexes"
+    complex_keys: list[str] = []
+    complexes_inline: dict[str, str] = {}
+    if comp_dir.exists():
+        all_pdbs = sorted(comp_dir.glob("*.pdb"))
+        complex_keys = [p.stem for p in all_pdbs]
+        # Prefer inlining top-ranked representative complexes first so the UI renders #1 immediately
+        preferred: list[str] = []
+        for row in ranking[:inline_complex_limit]:
+            cid = row.get("compound_id", "")
+            rpose = row.get("representative_pose", "1")
+            cand = f"{cid}_pose{rpose}_complex"
+            if cand in complex_keys and cand not in preferred:
+                preferred.append(cand)
+        for k in complex_keys:
+            if len(preferred) >= inline_complex_limit:
+                break
+            if k not in preferred:
+                preferred.append(k)
+        for k in preferred:
+            p = comp_dir / f"{k}.pdb"
+            if p.exists():
+                complexes_inline[k] = p.read_text(encoding="utf-8", errors="replace")
+    elif mode == "complexes":
+        comp_in = td / "complexes_in"
+        if comp_in.exists():
+            all_pdbs = sorted(comp_in.glob("*.pdb"))
+            complex_keys = [p.stem for p in all_pdbs]
+            for p in all_pdbs[:inline_complex_limit]:
+                complexes_inline[p.stem] = p.read_text(encoding="utf-8", errors="replace")
+
+    return {
+        **parsed,
+        "mode": mode,
+        "elapsed_sec": elapsed,
+        "cli_command": "dock2md interactions --config workflow_existing_docking.yaml",
+        "sanitized_yaml": sanitized_yaml,
+        "stdout": stdout.strip(),
+        "stderr": stderr[-6000:].strip(),
+        "interactions": interactions,
+        "interactions_total": interactions_total,
+        "summary": summary,
+        "summary_total": summary_total,
+        "coordinates": coordinates,
+        "coordinates_total": coordinates_total,
+        "ranking": ranking,
+        "ranking_total": ranking_total,
+        "complex_keys": complex_keys,
+        "complexes": complexes_inline,
+        "run_manifest": manifest,
+        "provenance_md": provenance_md,
+        "citation_txt": citation_txt,
+    }
+
+
+def run_existing_docking(**kwargs: Any) -> dict[str, Any]:
+    """Synchronous convenience wrapper (used by legacy endpoint and unit tests)."""
+    with tempfile.TemporaryDirectory(prefix="d2m_exist_") as tmp:
+        return execute_existing_docking_in_dir(Path(tmp), **kwargs)
+
+
+def run_validate_config(
+    *,
+    yaml_text: str,
+    kind: str = "auto",
+    profile_csv_bytes: bytes | None = None,
+) -> dict[str, Any]:
     if kind not in ("auto", "workflow", "md", "md-batch", "interactions"):
         kind = "auto"
 
     with tempfile.TemporaryDirectory(prefix="d2m_valcfg_") as tmp:
         td = Path(tmp)
-        # Create benign stub files for referenced sample paths when validating a standalone YAML
-        # so schema/strategy/placeholder contracts are checked cleanly without false path misses
-        # unless the user intentionally left placeholders.
         try:
             parsed_yaml = yaml.safe_load(yaml_text)
         except Exception as exc:
@@ -713,11 +989,40 @@ def run_validate_config(*, yaml_text: str, kind: str = "auto") -> dict[str, Any]
                     else:
                         p.with_suffix(".summary.csv").write_text("identifier,pose,status\n", encoding="utf-8")
 
+            # Materialize curated profile_csv or reference pose stubs if referenced in YAML
+            ranking_blk = parsed_yaml.get("ranking")
+            if isinstance(ranking_blk, dict) and isinstance(ranking_blk.get("metrics"), dict):
+                sim_blk = ranking_blk["metrics"].get("interaction_similarity") or ranking_blk["metrics"].get(
+                    "fingerprint_similarity"
+                )
+                if isinstance(sim_blk, dict) and isinstance(sim_blk.get("reference_compound"), dict):
+                    rc_blk = sim_blk["reference_compound"]
+                    pc = rc_blk.get("profile_csv")
+                    if isinstance(pc, str):
+                        pp = (td / pc).resolve()
+                        if str(pp).startswith(str(td.resolve())) and not pp.exists():
+                            pp.parent.mkdir(parents=True, exist_ok=True)
+                            if profile_csv_bytes:
+                                pp.write_bytes(profile_csv_bytes)
+                            else:
+                                pp.write_text(
+                                    "chain,residue,interaction_type,distance,angle,comment\n"
+                                    "A,PHE295,hydrogen_bond,<=3.8,,backbone NH\n",
+                                    encoding="utf-8",
+                                )
+                    rpose = rc_blk.get("pose")
+                    if isinstance(rpose, str):
+                        rpp = (td / rpose).resolve()
+                        src_comp = sample_dir / "ache_complex.pdb"
+                        if str(rpp).startswith(str(td.resolve())) and not rpp.exists() and src_comp.exists():
+                            rpp.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(src_comp, rpp)
+
         cfg_path = td / "workflow.yaml"
         cfg_path.write_text(yaml_text, encoding="utf-8")
 
         args = ["validate-config", "--kind", kind, cfg_path.name]
-        rc, stdout, stderr, elapsed = _run_cli(args, cwd=td, timeout=20)
+        rc, stdout, stderr, elapsed = _run_cli(args, cwd=td, timeout=25)
         parsed = _parse_outcome(rc, stdout, stderr)
         return {
             **parsed,

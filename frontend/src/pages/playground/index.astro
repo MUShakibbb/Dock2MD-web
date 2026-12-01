@@ -14,8 +14,8 @@ import { LinkCard, CardGrid } from '@astrojs/starlight/components';
     <p class="mb-6 max-w-3xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
       Every playground below executes the <strong>real <code>dock2md</code> CLI</strong> inside a stateless,
       ephemeral container pinned to <code>conda-forge</code> <code>openbabel=3.1.1</code> + <code>plip=3.0.0</code>
-      + <code>rdkit</code> — never a simplified browser approximation. Uploaded files are discarded immediately
-      after each response.
+      + <code>rdkit</code> — never a simplified browser approximation. Uploaded files are processed ephemerally
+      and automatically purged (sync runs immediately; async batch jobs on a 25-minute TTL / LRU schedule).
     </p>
 
     <CardGrid>
@@ -30,8 +30,8 @@ import { LinkCard, CardGrid } from '@astrojs/starlight/components';
         href="/playground/complex/"
       />
       <LinkCard
-        title="3. Existing-Docking + Live PLIP 3.0.0 & Ranking"
-        description="Edit workflow_existing_docking.yaml, lint configs in <1s with validate-config, run live PLIP 3.0.0 on multi-pose docking outputs, and inspect toggleable dashed 3D contacts + final_ranking.csv."
+        title="3. Existing-Docking + Live PLIP 3.0.0 & Full Ranking (≤150 Poses)"
+        description="Visual + YAML builder for all 4 ranking strategies, all canonical metrics (geometry grading, pocket coverage, reference poses, curated profile_csv), and AND/OR requirements. Upload multi-file or .zip batches up to 150 poses asynchronously with on-demand 3Dmol.js contacts and .zip export."
         href="/playground/existing-docking/"
       />
     </CardGrid>

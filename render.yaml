@@ -12,7 +12,11 @@ services:
         value: "https://dock2md.pages.dev,http://localhost:4321,http://127.0.0.1:4321"
       - key: MAX_UPLOAD_MB
         value: "4"
+      - key: MAX_BATCH_UPLOAD_MB
+        value: "25"
       - key: MAX_LIVE_POSES
-        value: "10"
+        value: "150"
       - key: CMD_TIMEOUT_SEC
-        value: "55"
+        value: "60"
+      - key: JOB_TIMEOUT_SEC
+        value: "900"

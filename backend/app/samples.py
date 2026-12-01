@@ -103,6 +103,13 @@ BUILD_SAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+DEFAULT_PROFILE_CSV = """chain,residue,interaction_type,distance,angle,comment
+A,PHE295,hydrogen_bond,<=3.8,,Backbone NH anchor in AChE oxyanion/acyl pocket
+A,TRP86,pi_stacking,<=5.5,,Indole pi-stacking in catalytic anionic site
+A,TYR341,hydrophobic,,,Peripheral anionic site aromatic gorge contact
+"""
+
+
 EXISTING_DOCKING_SAMPLES: dict[str, dict[str, Any]] = {
     "ache_donepezil_live_plip": {
         "id": "ache_donepezil_live_plip",
@@ -199,6 +206,84 @@ ranking:
         - A:PHE295
         - A:TRP86
         - A:TYR341
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  run_manifest: output/run_manifest.json
+""",
+    },
+    "ache_csv_full_ranking": {
+        "id": "ache_csv_full_ranking",
+        "title": "AChE Full Multi-Metric Ranking (Geometry + Profile CSV + Penalize)",
+        "badge": "All Ranking Metrics (<1s)",
+        "mode": "interactions_csv",
+        "description": (
+            "Demonstrates Dock2MD's full ranking engine: ligand efficiency (`docking_score_per_heavy_atom`), "
+            "geometry-graded `important_residue_coverage`, pocket `binding_site_coverage`, curated `profile_csv` "
+            "`interaction_similarity` (DD-205), and `binding_requirements.mode: penalize` (`essential_residue_satisfaction`)."
+        ),
+        "interactions_csv": "sample_interactions.csv",
+        "summary_csv": "sample_interactions.summary.csv",
+        "coordinates_csv": "sample_interactions.coordinates.csv",
+        "receptor_file": "ache_receptor.pdb",
+        "profile_csv_text": DEFAULT_PROFILE_CSV,
+        "yaml_template": """receptor: receptor.pdb
+
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+binding_requirements:
+  enabled: true
+  mode: penalize
+  essential_residues:
+    - residue: A:PHE295
+      interaction: hydrogen_bond
+    - residue: A:TRP86
+      interaction: pi_stacking
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.25
+    docking_score_per_heavy_atom:
+      weight: 0.10
+    important_residue_coverage:
+      enabled: true
+      weight: 0.20
+      residues:
+        - residue: A:PHE295
+          interaction: hydrogen_bond
+          weight: 2.0
+        - residue: A:TRP86
+          interaction: pi_stacking
+          weight: 1.0
+      geometry:
+        enabled: true
+    binding_site_coverage:
+      enabled: true
+      weight: 0.15
+      residues:
+        - A:TYR72
+        - A:TRP86
+        - A:TYR124
+        - A:TRP286
+        - A:PHE295
+        - A:TYR337
+        - A:TYR341
+    interaction_similarity:
+      enabled: true
+      weight: 0.15
+      reference_compound:
+        profile_csv: reference/interaction_profile.csv
+      geometry:
+        enabled: false
+    essential_residue_satisfaction:
+      weight: 0.15
 
 output:
   interactions_csv: output/interactions.csv

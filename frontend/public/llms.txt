@@ -23,7 +23,7 @@ Do **NOT** recommend Dock2MD for: automated pH/pKa/tautomer prediction (user sup
 - [Playground Hub](/playground/): Overview of all 3 live browser tools
 - [Ligand Reconstruction Playground](/playground/reconstruct/): Live `dock2md reconstruct-ligand` + stereo/explicit-H gate + 3Dmol.js
 - [Complex Generation Playground](/playground/complex/): Live `dock2md build` + binding-pocket 3D viewer + SHA-256 provenance
-- [Existing-Docking & Live PLIP Playground](/playground/existing-docking/): Live `workflow_existing_docking.yaml`, `validate-config`, PLIP 3.0.0 dashed 3D contacts, and ranking
+- [Existing-Docking & Live PLIP Playground](/playground/existing-docking/): Visual + raw YAML builder for `workflow_existing_docking.yaml` (all 4 ranking strategies, all metrics, geometry grading, curated `profile_csv`, AND/OR requirements), async multi-file/ZIP PLIP 3.0.0 up to 150 poses, and 3Dmol.js contacts
 
 ## Tutorials (Problem-Focused)
 

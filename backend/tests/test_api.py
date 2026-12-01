@@ -2,22 +2,32 @@
 
 from __future__ import annotations
 
+import asyncio
+import io
 import os
 import sys
+import time
+import zipfile
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.dock2md_runner import (
+    _sanitize_existing_docking_yaml,
+    execute_existing_docking_in_dir,
     probe_runtime_versions,
     run_build_complex,
     run_existing_docking,
     run_reconstruct_ligand,
     run_validate_config,
 )
+from app.job_store import JobRecord, JobStore
 from app.samples import (
     BUILD_SAMPLES,
     CONFIG_VALIDATION_SAMPLES,
+    DEFAULT_PROFILE_CSV,
     EXISTING_DOCKING_SAMPLES,
     RECONSTRUCT_SAMPLES,
     sample_path,
@@ -194,3 +204,329 @@ def test_reconstruct_via_smiles_and_invalid_smiles():
     )
     assert res_bad_smi["ok"] is False
     assert res_bad_smi["outcome"] == "invalid_input"
+
+
+def _make_zip_bytes(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_zip_multi_compound_upload_and_pose_cap():
+    live = EXISTING_DOCKING_SAMPLES["ache_donepezil_live_plip"]
+    dock_raw = sample_path(live["docking_file"]).read_bytes()
+    ref_raw = sample_path(live["reference_file"]).read_bytes()
+
+    dock_zip = _make_zip_bytes(
+        {
+            "batch/cmpd_a.pdbqt": dock_raw,
+            "batch/cmpd_b.pdbqt": dock_raw,
+            "__MACOSX/batch/._cmpd_a.pdbqt": b"garbage",
+        }
+    )
+    lig_zip = _make_zip_bytes(
+        {
+            "ligands/cmpd_a.sdf": ref_raw,
+            "ligands/cmpd_b.sdf": ref_raw,
+        }
+    )
+
+    res = run_existing_docking(
+        yaml_text=live["yaml_template"],
+        mode="docking",
+        receptor_bytes=sample_path(live["receptor_file"]).read_bytes(),
+        receptor_filename=live["receptor_file"],
+        docking_files=[("batch_docking.zip", dock_zip)],
+        ligand_files=[("batch_ligands.zip", lig_zip)],
+    )
+    assert res["ok"] is True, res.get("error") or res.get("stderr")
+    assert len(res["ranking"]) == 2
+    assert len(res["complex_keys"]) == 6
+    assert len(res["complexes"]) == 3  # inline cap for lightweight JSON
+    assert len(res["interactions"]) > 20
+
+    # Fail-loud >150 pose ceiling check
+    over_yaml = live["yaml_template"].replace("pose: 1-3", "pose: 1-100")
+    res_over = run_existing_docking(
+        yaml_text=over_yaml,
+        mode="docking",
+        receptor_bytes=sample_path(live["receptor_file"]).read_bytes(),
+        receptor_filename=live["receptor_file"],
+        docking_files=[("batch_docking.zip", dock_zip)],
+        ligand_files=[("batch_ligands.zip", lig_zip)],
+    )
+    assert res_over["ok"] is False
+    assert "150-pose web limit" in (res_over["error"] or "")
+
+    # selection.top_n keeps effective pose count under 150
+    sel_yaml = over_yaml + "\nselection:\n  enabled: true\n  top_n:\n    enabled: true\n    value: 1\n  unit: compound\n"
+    data, _ = _sanitize_existing_docking_yaml(
+        sel_yaml,
+        mode="docking",
+        receptor_rel="receptor.pdb",
+        docking_dir_rel="docking",
+        docking_file_count=2,
+        ligand_dir_rel="ligands",
+        complexes_dir_rel=None,
+        interactions_csv_rel=None,
+        scores_input_rel=None,
+        reference_pose_rel=None,
+        reference_ligand_rel=None,
+        profile_csv_rel=None,
+    )
+    assert data["pose"] == "1-100"
+
+
+def test_full_ranking_all_metrics_strategies_and_requirements():
+    full = EXISTING_DOCKING_SAMPLES["ache_csv_full_ranking"]
+    rec_bytes = sample_path(full["receptor_file"]).read_bytes()
+    icsv = sample_path(full["interactions_csv"]).read_bytes()
+    scsv = sample_path(full["summary_csv"]).read_bytes()
+    ccsv = sample_path(full["coordinates_csv"]).read_bytes()
+
+    # 1. Full multi-metric weighted_rank_sum + geometry + binding_site + profile_csv + penalize
+    res_full = run_existing_docking(
+        yaml_text=full["yaml_template"],
+        mode="interactions_csv",
+        receptor_bytes=rec_bytes,
+        receptor_filename=full["receptor_file"],
+        interactions_csv_bytes=icsv,
+        summary_csv_bytes=scsv,
+        coordinates_csv_bytes=ccsv,
+        profile_csv_bytes=DEFAULT_PROFILE_CSV.encode("utf-8"),
+    )
+    assert res_full["ok"] is True, res_full.get("error") or res_full.get("stderr")
+    assert len(res_full["ranking"]) == 3
+    cols = set(res_full["ranking"][0].keys())
+    assert "docking_score" in cols
+    assert "docking_score_per_heavy_atom" in cols
+
+    # 2. complex_requirements (all_of + any_of) + lexicographic strategy
+    lex_yaml = """receptor: receptor.pdb
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+complex_requirements:
+  enabled: true
+  mandatory:
+    all_of:
+      - residue: A:TYR341
+      - any_of:
+          - residue: A:PHE295
+            interaction: hydrogen_bond
+          - residue: A:SER203
+            interaction: hydrogen_bond
+ranking:
+  enabled: true
+  strategy: lexicographic
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+    hydrogen_bonds: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+    res_lex = run_existing_docking(
+        yaml_text=lex_yaml,
+        mode="interactions_csv",
+        receptor_bytes=rec_bytes,
+        receptor_filename=full["receptor_file"],
+        interactions_csv_bytes=icsv,
+        summary_csv_bytes=scsv,
+    )
+    assert res_lex["ok"] is True, res_lex.get("error") or res_lex.get("stderr")
+    assert len(res_lex["ranking"]) >= 1
+
+    # 3. single strategy (docking_score_per_heavy_atom, no weights)
+    single_yaml = """receptor: receptor.pdb
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+ranking:
+  enabled: true
+  strategy: single
+  primary_metric: docking_score_per_heavy_atom
+  metrics:
+    docking_score_per_heavy_atom: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+    res_single = run_existing_docking(
+        yaml_text=single_yaml,
+        mode="interactions_csv",
+        receptor_bytes=rec_bytes,
+        receptor_filename=full["receptor_file"],
+        interactions_csv_bytes=icsv,
+        summary_csv_bytes=scsv,
+    )
+    assert res_single["ok"] is True, res_single.get("error") or res_single.get("stderr")
+    assert len(res_single["ranking"]) == 3
+    assert res_single["ranking"][0]["compound_id"] == "CHEMBL1082979"
+
+    # 4. selection.top_n in docking: mode + interaction_similarity with reference_compound.pose + geometry
+    live = EXISTING_DOCKING_SAMPLES["ache_donepezil_live_plip"]
+    ref_pose_yaml = """docking:
+  enabled: true
+  receptor: receptor.pdb
+  path: docking/
+  ligand_dir: ligands/
+engine: vina
+pose: 1-2
+selection:
+  enabled: true
+  top_n:
+    enabled: true
+    value: 1
+  unit: compound
+ranking:
+  enabled: true
+  strategy: rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+    interaction_similarity:
+      enabled: true
+      reference_compound:
+        pose: reference/known_binder.pdb
+      geometry:
+        enabled: true
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  keep_complexes: output/complexes
+"""
+    dock_raw = sample_path(live["docking_file"]).read_bytes()
+    ref_raw = sample_path(live["reference_file"]).read_bytes()
+    res_refpose = run_existing_docking(
+        yaml_text=ref_pose_yaml,
+        mode="docking",
+        receptor_bytes=sample_path(live["receptor_file"]).read_bytes(),
+        receptor_filename=live["receptor_file"],
+        docking_files=[("cmpd_1.pdbqt", dock_raw), ("cmpd_2.pdbqt", dock_raw)],
+        ligand_files=[("cmpd_1.sdf", ref_raw), ("cmpd_2.sdf", ref_raw)],
+        reference_pose_bytes=sample_path("ache_complex.pdb").read_bytes(),
+        reference_pose_filename="ache_complex.pdb",
+        reference_ligand_bytes=ref_raw,
+        reference_ligand_filename=live["reference_file"],
+    )
+    assert res_refpose["ok"] is True, res_refpose.get("error") or res_refpose.get("stderr")
+    assert len(res_refpose["ranking"]) == 1
+
+
+def test_complexes_mode_live_plip():
+    comp_yaml = """complexes:
+  enabled: true
+  path: complexes_in/
+output:
+  interactions_csv: output/interactions.csv
+  run_manifest: output/run_manifest.json
+"""
+    res = run_existing_docking(
+        yaml_text=comp_yaml,
+        mode="complexes",
+        complex_files=[("ache_complex.pdb", sample_path("ache_complex.pdb").read_bytes())],
+    )
+    assert res["ok"] is True, res.get("error") or res.get("stderr")
+    assert len(res["interactions"]) >= 5
+    assert res["complex_keys"] == ["ache_complex"]
+
+
+def test_job_store_async_lifecycle_complex_fetch_and_zip():
+    live = EXISTING_DOCKING_SAMPLES["ache_donepezil_live_plip"]
+
+    async def _run():
+        store = JobStore(asyncio.Semaphore(1))
+        rec = store.create_job(total_files=1)
+
+        def _worker(job: JobRecord):
+            assert job.work_dir is not None
+            res = execute_existing_docking_in_dir(
+                job.work_dir,
+                yaml_text=live["yaml_template"],
+                mode="docking",
+                receptor_bytes=sample_path(live["receptor_file"]).read_bytes(),
+                receptor_filename=live["receptor_file"],
+                docking_files=[("donepezil.pdbqt", sample_path(live["docking_file"]).read_bytes())],
+                ligand_files=[("donepezil.sdf", sample_path(live["reference_file"]).read_bytes())],
+                on_progress=lambda poses_done, line: store.update_progress(
+                    job.job_id, poses_completed=poses_done, last_log=line
+                ),
+            )
+            res["job_id"] = job.job_id
+            res["has_zip"] = bool(res.get("ok"))
+            return res
+
+        store.launch(rec, _worker)
+        for _ in range(180):
+            st = store.get(rec.job_id)
+            assert st is not None
+            if st.status in ("done", "error"):
+                break
+            await asyncio.sleep(0.25)
+
+        final = store.get(rec.job_id)
+        assert final is not None
+        assert final.status == "done", final.to_status_dict()
+        payload = final.to_status_dict()
+        res = payload["result"]
+        assert res["ok"] is True
+        assert res["has_zip"] is True
+        assert len(res["complex_keys"]) == 3
+
+        stem = res["complex_keys"][0]
+        pdb_text = store.get_complex_pdb(rec.job_id, stem)
+        assert pdb_text is not None and "ATOM" in pdb_text
+
+        zbytes = store.build_results_zip(rec.job_id)
+        assert zbytes is not None
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            names = set(zf.namelist())
+            assert "workflow_existing_docking.yaml" in names
+            assert "interactions.csv" in names
+            assert "final_ranking.csv" in names
+
+        # Clean up ephemeral work_dir after assertions
+        if final.work_dir and final.work_dir.exists():
+            import shutil
+            shutil.rmtree(final.work_dir, ignore_errors=True)
+
+    asyncio.run(_run())
+
+
+def test_async_job_http_endpoints_when_fastapi_available():
+    fastapi_testclient = pytest.importorskip("fastapi.testclient")
+    pytest.importorskip("httpx")
+    from app.main import app
+
+    with fastapi_testclient.TestClient(app) as client:
+        h = client.get("/health")
+        assert h.status_code == 200
+        hdata = h.json()
+        assert hdata["max_live_poses"] == 150
+        assert hdata["max_batch_upload_mb"] == 25
+
+        resp = client.post(
+            "/api/existing-docking/jobs",
+            data={"sample_id": "ache_csv_full_ranking", "mode": "interactions_csv"},
+        )
+        assert resp.status_code == 200, resp.text
+        job_id = resp.json()["job_id"]
+
+        status_payload = None
+        for _ in range(60):
+            poll = client.get(f"/api/jobs/{job_id}")
+            assert poll.status_code == 200
+            status_payload = poll.json()
+            if status_payload["status"] in ("done", "error"):
+                break
+            time.sleep(0.25)
+
+        assert status_payload is not None
+        assert status_payload["status"] == "done", status_payload
+        assert status_payload["result"]["ok"] is True
+        z_resp = client.get(f"/api/jobs/{job_id}/download.zip")
+        assert z_resp.status_code == 200

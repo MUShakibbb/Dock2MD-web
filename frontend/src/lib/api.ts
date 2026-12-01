@@ -2,6 +2,8 @@ import type {
   BuildResponse,
   ExistingDockingResponse,
   HealthResponse,
+  JobCreateResponse,
+  JobStatusResponse,
   ReconstructResponse,
   SamplesCatalog,
   ValidateConfigResponse,
@@ -74,10 +76,37 @@ export function postExistingDocking(formData: FormData): Promise<ExistingDocking
   return fetchJson<ExistingDockingResponse>('/api/existing-docking', { method: 'POST', body: formData });
 }
 
-export function postValidateConfig(yamlText: string, kind = 'interactions'): Promise<ValidateConfigResponse> {
+export function createExistingDockingJob(formData: FormData): Promise<JobCreateResponse> {
+  return fetchJson<JobCreateResponse>('/api/existing-docking/jobs', { method: 'POST', body: formData }, 75_000);
+}
+
+export function fetchJobStatus(jobId: string): Promise<JobStatusResponse> {
+  return fetchJson<JobStatusResponse>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'GET' }, 25_000);
+}
+
+export function fetchJobComplex(jobId: string, stem: string): Promise<{ key: string; pdb: string }> {
+  return fetchJson<{ key: string; pdb: string }>(
+    `/api/jobs/${encodeURIComponent(jobId)}/complex/${encodeURIComponent(stem)}`,
+    { method: 'GET' },
+    30_000
+  );
+}
+
+export function getJobZipUrl(jobId: string): string {
+  return `${getApiBase()}/api/jobs/${encodeURIComponent(jobId)}/download.zip`;
+}
+
+export function postValidateConfig(
+  yamlText: string,
+  kind = 'interactions',
+  profileCsvText?: string
+): Promise<ValidateConfigResponse> {
   const fd = new FormData();
   fd.append('yaml_text', yamlText);
   fd.append('kind', kind);
+  if (profileCsvText && profileCsvText.trim()) {
+    fd.append('profile_csv_text', profileCsvText);
+  }
   return fetchJson<ValidateConfigResponse>('/api/validate-config', { method: 'POST', body: fd }, 30_000);
 }
 
@@ -91,4 +120,14 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function rowsToCsv(rows: Record<string, string | undefined>[]): string {
+  if (!rows.length) return '';
+  const headers = Object.keys(rows[0]);
+  const esc = (v: string | undefined) => {
+    const s = v ?? '';
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n');
 }

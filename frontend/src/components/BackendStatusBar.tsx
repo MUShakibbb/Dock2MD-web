@@ -38,7 +38,10 @@ export default function BackendStatusBar() {
           {v.openbabel && <span>· Open Babel {v.openbabel}</span>}
           {v.rdkit && <span>· RDKit {v.rdkit}</span>}
         </div>
-        <span className="text-[11px] opacity-75">Stateless ephemeral execution · max {health.max_upload_mb} MB/file</span>
+        <span className="text-[11px] opacity-75">
+          Stateless ephemeral execution · up to {health.max_live_poses ?? 150} poses · max{' '}
+          {health.max_batch_upload_mb ?? 25} MB batch
+        </span>
       </div>
     );
   }
