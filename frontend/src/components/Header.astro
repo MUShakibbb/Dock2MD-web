@@ -1,0 +1,140 @@
+---
+import config from 'virtual:starlight/user-config';
+
+import LanguageSelect from 'virtual:starlight/components/LanguageSelect';
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+
+const shouldRenderSearch =
+	config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
+
+const pathname = Astro.url.pathname;
+const isWorkbench = pathname.startsWith('/playground');
+const isCli = pathname.startsWith('/reference');
+const isDocs =
+	pathname.startsWith('/getting-started') ||
+	pathname.startsWith('/tutorials') ||
+	pathname.startsWith('/concepts') ||
+	pathname.startsWith('/workflows');
+---
+
+<div class="header">
+	<div class="title-wrapper sl-flex">
+		<SiteTitle />
+	</div>
+	<div class="sl-flex print:hidden">
+		{shouldRenderSearch && <Search />}
+	</div>
+	<div class="sl-hidden md:sl-flex print:hidden right-group">
+		<nav class="d2m-top-nav" aria-label="Primary navigation">
+			<a href="/playground/existing-docking/" class={isWorkbench ? 'active' : ''}>Live Workbench</a>
+			<a href="/getting-started/quickstart/" class={isDocs ? 'active' : ''}>Docs &amp; Guides</a>
+			<a href="/reference/cli-commands/" class={isCli ? 'active' : ''}>CLI Reference</a>
+			<a
+				href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Colab GPU ↗
+			</a>
+		</nav>
+		<div class="sl-flex social-icons">
+			<SocialIcons />
+		</div>
+		<ThemeSelect />
+		<LanguageSelect />
+	</div>
+</div>
+
+<style>
+	@layer starlight.core {
+		.header {
+			display: flex;
+			gap: var(--sl-nav-gap);
+			justify-content: space-between;
+			align-items: center;
+			height: 100%;
+		}
+
+		.title-wrapper {
+			overflow: clip;
+			padding: 0.25rem;
+			margin: -0.25rem;
+			min-width: 0;
+		}
+
+		.right-group,
+		.social-icons {
+			gap: 1rem;
+			align-items: center;
+		}
+		.social-icons::after {
+			content: '';
+			height: 2rem;
+			border-inline-end: 1px solid var(--sl-color-gray-5);
+		}
+
+		.d2m-top-nav {
+			display: none;
+			align-items: center;
+			gap: 1.15rem;
+			padding-inline-end: 0.9rem;
+			border-inline-end: 1px solid var(--sl-color-gray-5);
+			font-size: 0.84rem;
+			font-weight: 500;
+			white-space: nowrap;
+		}
+
+		.d2m-top-nav a {
+			color: var(--ink-2);
+			text-decoration: none;
+			transition: color 120ms ease;
+		}
+
+		.d2m-top-nav a:hover,
+		.d2m-top-nav a.active {
+			color: var(--accent);
+		}
+
+		.d2m-top-nav a.active {
+			text-decoration: underline;
+			text-underline-offset: 4px;
+		}
+
+		@media (min-width: 64rem) {
+			.d2m-top-nav {
+				display: flex;
+			}
+		}
+
+		@media (min-width: 50rem) {
+			:global(:root[data-has-sidebar]) {
+				--__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
+			}
+			:global(:root:not([data-has-toc])) {
+				--__toc-width: 0rem;
+			}
+			.header {
+				--__sidebar-width: max(0rem, var(--sl-content-inline-start, 0rem) - var(--sl-nav-pad-x));
+				--__main-column-fr: calc(
+					(
+							100% + var(--__sidebar-pad, 0rem) - var(--__toc-width, var(--sl-sidebar-width)) -
+								(2 * var(--__toc-width, var(--sl-nav-pad-x))) - var(--sl-content-inline-start, 0rem) -
+								var(--sl-content-width)
+						) / 2
+				);
+				display: grid;
+				grid-template-columns:
+					minmax(
+						calc(var(--__sidebar-width) + max(0rem, var(--__main-column-fr) - var(--sl-nav-gap))),
+						auto
+					)
+					1fr
+					auto;
+				align-content: center;
+			}
+		}
+	}
+</style>

@@ -1,5 +1,6 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import WorkbenchNav from '../../components/WorkbenchNav.astro';
 import ExistingDockingPlayground from '../../components/ExistingDockingPlayground';
 ---
 
@@ -11,6 +12,7 @@ import ExistingDockingPlayground from '../../components/ExistingDockingPlaygroun
   }}
 >
   <div class="d2m-playground-shell not-content">
+    <WorkbenchNav active="existing-docking" />
     <p class="mb-5 max-w-[74ch] text-sm leading-relaxed" style="color: var(--ink-2);">
       Start from docking poses, pre-built complexes, or a finished <code class="d2m-mono text-xs">interactions.csv</code> —
       run PLIP 3.0.0 contact profiling, active-site rules, and multi-metric ranking.

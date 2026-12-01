@@ -1,5 +1,6 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import WorkbenchNav from '../../components/WorkbenchNav.astro';
 import BuildPlayground from '../../components/BuildPlayground';
 ---
 
@@ -11,6 +12,7 @@ import BuildPlayground from '../../components/BuildPlayground';
   }}
 >
   <div class="d2m-playground-shell not-content">
+    <WorkbenchNav active="complex" />
     <p class="mb-4 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
       Generate a verified protein–ligand complex from a receptor PDB and bondless docking pose (Vina, Smina,
       GNINA, AutoDock4, rDock, GOLD, or generic). Inspect the 3D binding pocket and download the verified

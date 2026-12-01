@@ -123,12 +123,19 @@ const WORKBENCHES = [
         and reproducible GROMACS MD.
       </p>
 
-      <div class="mt-7 flex flex-wrap items-center gap-3.5">
+      <div class="mt-7 flex flex-wrap items-center gap-3">
         <a
-          href="/playground/"
+          href="/playground/existing-docking/"
           class="d2m-btn-primary inline-flex items-center px-5 py-2.5 text-sm no-underline"
         >
-          Open Live Workbenches
+          Open Live Workbench
+        </a>
+        <a
+          href="/getting-started/quickstart/"
+          class="d2m-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-sm no-underline"
+          style="border-color: var(--accent); color: var(--accent); background-color: var(--accent-wash);"
+        >
+          Docs &amp; Quick Start →
         </a>
         <a
           href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
@@ -138,25 +145,35 @@ const WORKBENCHES = [
         >
           Run in Google Colab (Free GPU) ↗
         </a>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
         <a
-          href="/getting-started/quickstart/"
-          class="text-sm font-medium underline underline-offset-4"
-          style="color: var(--ink);"
+          href="/getting-started/installation/"
+          class="font-medium underline underline-offset-4"
+          style="color: var(--ink-2);"
         >
-          5-Minute Quick Start →
+          Installation Guide
+        </a>
+        <a
+          href="/reference/cli-commands/"
+          class="font-medium underline underline-offset-4"
+          style="color: var(--ink-2);"
+        >
+          CLI Reference (23 commands)
         </a>
         <a
           href="https://github.com/MUShakibbb/Dock2MD"
           target="_blank"
           rel="noopener noreferrer"
-          class="d2m-mono text-xs underline underline-offset-4"
+          class="d2m-mono underline underline-offset-4"
           style="color: var(--ink-3);"
         >
           GitHub (v0.5.1)
         </a>
         <a
           href="#cite"
-          class="d2m-mono text-xs underline underline-offset-4"
+          class="d2m-mono underline underline-offset-4"
           style="color: var(--accent);"
         >
           Cite Dock2MD
@@ -274,6 +291,121 @@ const WORKBENCHES = [
           </div>
         </a>
       ))}
+    </div>
+  </section>
+
+  <!-- 3b. Documentation & Guides Directory (ensures all 18 guides are 1 click from the landing page) -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Documentation &amp; Practical Guides
+      </h2>
+      <a
+        href="/getting-started/quickstart/"
+        class="text-sm font-medium underline underline-offset-4"
+        style="color: var(--accent);"
+      >
+        Start with the 5-Minute Quick Start →
+      </a>
+    </div>
+
+    <div
+      class="grid gap-8 pt-5 md:grid-cols-3"
+      style="border-top: 1px solid var(--rule-strong);"
+    >
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Start &amp; Core Concepts
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/getting-started/quickstart/" class="font-medium underline underline-offset-4" style="color: var(--ink);">
+              5-Minute Quick Start →
+            </a>
+          </li>
+          <li>
+            <a href="/getting-started/installation/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Installation (Conda, WSL2 &amp; Colab)
+            </a>
+          </li>
+          <li>
+            <a href="/concepts/authority-separation/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Authority Separation &amp; Stereo Gates
+            </a>
+          </li>
+          <li>
+            <a href="/concepts/refusal-contracts/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Refusal Contracts &amp; Provenance
+            </a>
+          </li>
+          <li>
+            <a href="/concepts/scope-and-limits/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Scope &amp; Honest Limits
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Step-by-Step Tutorials
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/tutorials/pdbqt-to-sdf-without-bond-loss/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              PDBQT to SDF Without Bond/Stereo Loss
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/docking-to-gromacs-md/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Docking Pose to GROMACS MD
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/plip-interaction-ranking/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              PLIP Active-Site Filtering &amp; Ranking
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/ai-agents-and-automation/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Using Dock2MD With AI Coding Agents
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Workflows &amp; Reference
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/workflows/existing-docking/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Existing-Docking &amp; PLIP Guide
+            </a>
+          </li>
+          <li>
+            <a href="/workflows/molecular-dynamics/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Molecular Dynamics &amp; Google Colab
+            </a>
+          </li>
+          <li>
+            <a href="/reference/cli-commands/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              CLI Commands (23) &amp; Exit Codes
+            </a>
+          </li>
+          <li>
+            <a href="/reference/yaml-templates/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              YAML Templates (13) Reference
+            </a>
+          </li>
+          <li>
+            <a href="/reference/comparison-and-faq/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Tool Comparison &amp; FAQ
+            </a>
+          </li>
+        </ul>
+      </div>
     </div>
   </section>
 

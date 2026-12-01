@@ -1,0 +1,81 @@
+---
+interface Props {
+  active: 'reconstruct' | 'complex' | 'existing-docking';
+}
+
+const { active } = Astro.props;
+
+const TABS = [
+  {
+    id: 'reconstruct',
+    num: '01',
+    label: 'Ligand Reconstruction',
+    sub: 'reconstruct-ligand · stereo gate',
+    href: '/playground/reconstruct/',
+  },
+  {
+    id: 'complex',
+    num: '02',
+    label: 'Complex Generation',
+    sub: 'dock2md build · --mode md',
+    href: '/playground/complex/',
+  },
+  {
+    id: 'existing-docking',
+    num: '03',
+    label: 'Interactions & Ranking',
+    sub: 'PLIP 3.0.0 · multi-metric rank',
+    href: '/playground/existing-docking/',
+  },
+] as const;
+---
+
+<nav
+  aria-label="Live 3D Workbenches"
+  class="mb-5 grid grid-cols-1 overflow-hidden rounded-[2px] border sm:grid-cols-3"
+  style="border-color: var(--rule-strong); background: var(--surface);"
+>
+  {TABS.map((tab, idx) => {
+    const isActive = tab.id === active;
+    return (
+      <a
+        href={tab.href}
+        aria-current={isActive ? 'page' : undefined}
+        class={`group flex items-baseline justify-between gap-2 px-3.5 py-2.5 no-underline transition ${idx > 0 ? 'border-t sm:border-t-0 sm:border-l' : ''}`}
+        style={
+          isActive
+            ? 'border-color: var(--rule-strong); background-color: var(--accent-wash); box-shadow: inset 0 -2px 0 var(--accent);'
+            : 'border-color: var(--rule); background-color: var(--surface);'
+        }
+      >
+        <div class="min-w-0">
+          <div class="flex items-baseline gap-1.5">
+            <span
+              class="d2m-mono text-[11px] font-semibold"
+              style={isActive ? 'color: var(--accent);' : 'color: var(--ink-3);'}
+            >
+              {tab.num}
+            </span>
+            <span
+              class="text-[13px] font-semibold group-hover:underline"
+              style={isActive ? 'color: var(--accent);' : 'color: var(--ink);'}
+            >
+              {tab.label}
+            </span>
+          </div>
+          <div class="d2m-mono mt-0.5 truncate text-[11px]" style="color: var(--ink-3);">
+            {tab.sub}
+          </div>
+        </div>
+        {isActive && (
+          <span
+            class="d2m-mono shrink-0 text-[10px] font-semibold uppercase tracking-wider"
+            style="color: var(--accent);"
+          >
+            Active
+          </span>
+        )}
+      </a>
+    );
+  })}
+</nav>

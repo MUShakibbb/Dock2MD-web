@@ -1,5 +1,6 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import WorkbenchNav from '../../components/WorkbenchNav.astro';
 import ReconstructPlayground from '../../components/ReconstructPlayground';
 ---
 
@@ -11,6 +12,7 @@ import ReconstructPlayground from '../../components/ReconstructPlayground';
   }}
 >
   <div class="d2m-playground-shell not-content">
+    <WorkbenchNav active="reconstruct" />
     <p class="mb-4 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
       Test Dock2MD's <strong>authority separation</strong> live: heavy-atom coordinates come strictly from the
       pose, while bond orders, formal charge, protonation, and declared stereocentres come strictly from your
