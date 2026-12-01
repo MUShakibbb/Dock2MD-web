@@ -465,18 +465,24 @@ export default function ReconstructPlayground() {
                     </div>
                   )}
                   {result.reconstructed_sdf && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        downloadTextFile(
-                          result.output_filename || 'reconstructed_ligand.sdf',
-                          result.reconstructed_sdf || ''
-                        )
-                      }
-                      className="d2m-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Download verified SDF
-                    </button>
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTextFile(
+                            result.output_filename || 'reconstructed_ligand.sdf',
+                            result.reconstructed_sdf || ''
+                          )
+                        }
+                        className="d2m-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download MD-ready SDF
+                      </button>
+                      <p className="m-0 text-[11px] leading-snug" style={{ color: 'var(--ink-3)' }}>
+                        Ready for MD ligand parameterization (ACPYPE/GAFF2, CGenFF, CHARMM-GUI, OpenFF) or{' '}
+                        <code className="d2m-mono">dock2md md run</code>.
+                      </p>
+                    </div>
                   )}
                 </div>
               ) : (

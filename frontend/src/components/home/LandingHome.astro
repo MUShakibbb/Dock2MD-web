@@ -75,17 +75,17 @@ const WORKBENCHES = [
     href: '/playground/existing-docking/',
   },
   {
-    badge: 'Stereo gate',
+    badge: 'MD ligand',
     name: 'Ligand Reconstruction',
-    desc: 'Restore bond orders, formal charge, and explicit hydrogens from a complex PDB or docked PDBQT using a reference SDF or SMILES — or trigger a live ChiralInversionError refusal.',
-    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf + 3D stereo audit',
+    desc: 'Turn bond-lossy docked .pdbqt or complex .pdb poses into a verified, explicit-H .sdf ready for MD ligand parameterization (ACPYPE/GAFF2, CGenFF, CHARMM-GUI, OpenFF) — halting on stereochemical inversions.',
+    io: '.pdb / .pdbqt + -l .sdf  →  MD-ready .sdf + stereo audit',
     href: '/playground/reconstruct/',
   },
   {
-    badge: 'MD handoff',
+    badge: 'MD complex',
     name: 'Complex Generation (build)',
-    desc: 'Merge receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates with 3D binding-pocket inspection and SHA-256 verification.',
-    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
+    desc: 'Merge receptor PDB, docked pose, and reference chemistry under strict --mode md gates into a verified complex .pdb ready for GROMACS, CHARMM-GUI, OpenMM, or PLIP/PyMOL interaction analysis.',
+    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  MD-ready complex.pdb',
     href: '/playground/complex/',
   },
 ];

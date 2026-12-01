@@ -13,12 +13,24 @@ import ReconstructPlayground from '../../components/ReconstructPlayground';
 >
   <div class="d2m-playground-shell not-content">
     <WorkbenchNav active="reconstruct" />
-    <p class="mb-4 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
-      Test Dock2MD's <strong>authority separation</strong> live: heavy-atom coordinates come strictly from the
-      pose, while bond orders, formal charge, protonation, and declared stereocentres come strictly from your
-      reference ligand (<code>-l</code>). Try the inverted enantiomer preset to see a real{' '}
-      <code>ChiralInversionError</code> refusal.
+    <p class="mb-3 max-w-[76ch] text-sm leading-relaxed" style="color: var(--ink-2);">
+      Docking outputs such as <code>.pdbqt</code> strip bond orders, formal charges, and non-polar hydrogens.
+      <code>reconstruct-ligand</code> takes 3D heavy-atom coordinates strictly from your docked or crystal pose
+      and chemistry strictly from your reference ligand (<code>-l</code>), producing a verified, explicit-H{' '}
+      <code>.sdf</code> — or halting with a typed <code>ChiralInversionError</code> on stereo mismatches.
     </p>
+    <div
+      class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-l-[3px] px-3 py-2 text-xs leading-relaxed"
+      style="border-color: var(--accent); background: var(--surface); color: var(--ink-2);"
+    >
+      <strong style="color: var(--ink);">Where this output is used:</strong>
+      <span>
+        Direct <strong>MD simulation ligand input</strong> for force-field parameterization (<strong>ACPYPE / AmberTools GAFF2</strong>,{' '}
+        <strong>CGenFF</strong>, <strong>CHARMM-GUI Ligand Reader</strong>, <strong>OpenFF</strong>,{' '}
+        <strong>GROMACS / OpenMM</strong>), as well as <strong>QM, MM-GBSA / FEP</strong>, and pose stereochemistry
+        auditing — without Open Babel bond-order or chirality corruption.
+      </span>
+    </div>
     <ReconstructPlayground client:only="react" />
   </div>
 </StarlightPage>

@@ -13,11 +13,23 @@ import BuildPlayground from '../../components/BuildPlayground';
 >
   <div class="d2m-playground-shell not-content">
     <WorkbenchNav active="complex" />
-    <p class="mb-4 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
-      Generate a verified protein–ligand complex from a receptor PDB and bondless docking pose (Vina, Smina,
-      GNINA, AutoDock4, rDock, GOLD, or generic). Inspect the 3D binding pocket and download the verified
-      <code>.pdb</code> alongside its SHA-256 checksum.
+    <p class="mb-3 max-w-[76ch] text-sm leading-relaxed" style="color: var(--ink-2);">
+      Merge your receptor PDB with a bond-lossy docking pose (Vina, Smina, GNINA, AutoDock4, rDock, GOLD, or
+      generic) and reference chemistry (<code>-l</code>) under strict <code>--mode md</code> gates. Replaces
+      error-prone manual stitching in PyMOL or text editors with a verified complex <code>.pdb</code> and SHA-256
+      checksum.
     </p>
+    <div
+      class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-l-[3px] px-3 py-2 text-xs leading-relaxed"
+      style="border-color: var(--accent); background: var(--surface); color: var(--ink-2);"
+    >
+      <strong style="color: var(--ink);">Where this output is used:</strong>
+      <span>
+        Direct <strong>MD simulation complex input</strong> for <strong>GROMACS</strong> (<code>dock2md md run</code>{' '}
+        or manual <code>pdb2gmx</code>), <strong>CHARMM-GUI Solution Builder</strong>, and <strong>OpenMM</strong>,
+        as well as <strong>PLIP / ProLIF / Discovery Studio</strong> interaction analysis and publication 3D figures.
+      </span>
+    </div>
     <BuildPlayground client:only="react" />
   </div>
 </StarlightPage>

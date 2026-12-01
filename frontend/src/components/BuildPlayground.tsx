@@ -481,15 +481,20 @@ export default function BuildPlayground() {
                     </div>
                   )}
                   {result.complex_pdb && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        downloadTextFile(result.output_filename || 'complex.pdb', result.complex_pdb || '')
-                      }
-                      className="d2m-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Download complex PDB
-                    </button>
+                    <div className="space-y-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadTextFile(result.output_filename || 'complex.pdb', result.complex_pdb || '')
+                        }
+                        className="d2m-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download MD-ready complex PDB
+                      </button>
+                      <p className="m-0 text-[11px] leading-snug" style={{ color: 'var(--ink-3)' }}>
+                        Ready for MD setup (GROMACS, CHARMM-GUI, OpenMM), PLIP/ProLIF profiling, or 3D visualization.
+                      </p>
+                    </div>
                   )}
                 </div>
               ) : (

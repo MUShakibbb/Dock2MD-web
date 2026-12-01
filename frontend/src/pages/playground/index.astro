@@ -5,15 +5,15 @@ const WORKBENCHES = [
   {
     num: '01',
     name: 'Ligand Reconstruction & Stereo Gate',
-    desc: 'Run dock2md reconstruct-ligand on a complex PDB or docked pose paired with a reference SDF or SMILES. Inspect restored explicit hydrogens in 3D or test a live ChiralInversionError refusal.',
-    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf',
+    desc: 'Turn docked .pdbqt or complex .pdb poses into a verified, explicit-H .sdf ready for MD ligand parameterization (ACPYPE/GAFF2, CGenFF, CHARMM-GUI, OpenFF), or test a live ChiralInversionError refusal.',
+    io: '.pdb / .pdbqt + -l .sdf  →  MD-ready .sdf',
     href: '/playground/reconstruct/',
   },
   {
     num: '02',
     name: 'Complex Generation (build)',
-    desc: 'Combine receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates. Inspect the 3D binding pocket and download the SHA-256-verified complex.',
-    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
+    desc: 'Combine receptor PDB, docked pose, and reference chemistry under strict --mode md gates into a SHA-256-verified complex .pdb ready for GROMACS, CHARMM-GUI, OpenMM, or PLIP/PyMOL analysis.',
+    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  MD-ready complex.pdb',
     href: '/playground/complex/',
   },
   {
