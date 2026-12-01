@@ -200,6 +200,42 @@ main h1[id='_top'] {
   vertical-align: top;
 }
 
+/* Hide Starlight's duplicate auto-title panel on the custom editorial landing page only */
+main:has(.d2m-landing-home) > .content-panel:first-child {
+  display: none;
+}
+
+/* Restyle Starlight :::tip / :::note / :::caution asides into restrained lab-paper callouts */
+.starlight-aside {
+  background-color: var(--surface) !important;
+  border: 1px solid var(--rule) !important;
+  border-inline-start-width: 3px !important;
+  border-radius: 2px !important;
+  color: var(--ink-2) !important;
+}
+
+.starlight-aside--tip,
+.starlight-aside--note {
+  border-inline-start-color: var(--accent) !important;
+}
+
+.starlight-aside--caution {
+  border-inline-start-color: var(--warn) !important;
+}
+
+.starlight-aside--danger {
+  border-inline-start-color: var(--refused) !important;
+}
+
+.starlight-aside__title {
+  color: var(--ink) !important;
+  font-size: 0.875rem !important;
+}
+
+.starlight-aside__icon {
+  display: none !important;
+}
+
 /* Docs callout blocks: left 3px outcome bar, zero noisy icon boxes */
 .d2m-callout {
   border-left: 3px solid var(--accent);
