@@ -3,76 +3,129 @@ import { Download, Loader2 } from 'lucide-react';
 import BackendStatusBar from './BackendStatusBar';
 import CliCommandBox from './CliCommandBox';
 import Viewer3D from './Viewer3D';
+import FileSlotRow from './workbench/FileSlotRow';
 import { downloadTextFile, postBuild } from '../lib/api';
 import type { BuildResponse } from '../lib/types';
 
 const PRESETS = [
   {
     id: 'ache_build_clean',
+    shortLabel: 'AChE Clean (Pass)',
     title: 'AChE (4EY7) + Vina PDBQT + Donepezil Ref SDF',
     tag: 'Pass · md',
     tagTone: 'pass' as const,
+    receptorFile: 'ache_receptor.pdb',
+    dockingFile: 'ache_donepezil_docking.pdbqt',
+    refFile: 'ache_donepezil_ref.sdf' as string | null,
     note: 'Reconstructs bondless Vina pose 1 with reference chemistry and writes a verified complex PDB.',
   },
   {
     id: 'ache_build_inverted',
+    shortLabel: 'Inverted Ref (Refused)',
     title: 'AChE (4EY7) + Vina PDBQT + Inverted Ref SDF',
     tag: 'Refused · stereo',
     tagTone: 'refuse' as const,
+    receptorFile: 'ache_receptor.pdb',
+    dockingFile: 'ache_donepezil_docking.pdbqt',
+    refFile: 'ache_donepezil_inverted.sdf' as string | null,
     note: 'Opposite enantiomer reference triggers ChiralInversionError before writing complex.',
   },
   {
     id: 'ache_build_missing_ref',
+    shortLabel: 'No Reference (Refused)',
     title: 'AChE (4EY7) + Vina PDBQT Without Reference',
     tag: 'Refused · no -l',
     tagTone: 'refuse' as const,
+    receptorFile: 'ache_receptor.pdb',
+    dockingFile: 'ache_donepezil_docking.pdbqt',
+    refFile: null,
     note: 'Invokes --mode md without reference chemistry; Dock2MD refuses to guess bond orders.',
   },
 ];
 
 export default function BuildPlayground() {
-  const [inputMode, setInputMode] = useState<'preset' | 'upload'>('preset');
-  const [selectedPreset, setSelectedPreset] = useState<string>(PRESETS[0].id);
+  const [dataSource, setDataSource] = useState<'bundled' | 'upload'>('bundled');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(PRESETS[0].id);
   const [mode, setMode] = useState<'md' | 'visualization' | 'auto'>('md');
   const [engine, setEngine] = useState<string>('vina');
   const [pose, setPose] = useState<string>('1');
   const [includeHetatm, setIncludeHetatm] = useState<boolean>(false);
 
   const [receptorFile, setReceptorFile] = useState<File | null>(null);
+  const [receptorBundledActive, setReceptorBundledActive] = useState<boolean>(true);
   const [dockingFile, setDockingFile] = useState<File | null>(null);
+  const [dockingBundledActive, setDockingBundledActive] = useState<boolean>(true);
   const [refFile, setRefFile] = useState<File | null>(null);
+  const [refBundledActive, setRefBundledActive] = useState<boolean>(true);
   const [refSmiles, setRefSmiles] = useState<string>('');
 
   const [loading, setLoading] = useState(false);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [result, setResult] = useState<BuildResponse | null>(null);
 
+  const activePreset = PRESETS.find((p) => p.id === selectedPresetId) || PRESETS[0];
+  const isBundled = dataSource === 'bundled';
+
+  const handleDataSourceSwitch = (next: 'bundled' | 'upload') => {
+    setDataSource(next);
+    const on = next === 'bundled';
+    setReceptorBundledActive(on);
+    setDockingBundledActive(on);
+    setRefBundledActive(on);
+    setNetworkError(null);
+  };
+
+  const handleSelectPreset = (id: string) => {
+    setSelectedPresetId(id);
+    setDataSource('bundled');
+    setReceptorFile(null);
+    setDockingFile(null);
+    setRefFile(null);
+    setReceptorBundledActive(true);
+    setDockingBundledActive(true);
+    setRefBundledActive(true);
+    setRefSmiles('');
+    setMode('md');
+    setEngine('vina');
+    setNetworkError(null);
+  };
+
   const handleRun = async () => {
     setLoading(true);
     setNetworkError(null);
     try {
-      const fd = new FormData();
-      if (inputMode === 'preset') {
-        fd.append('sample_id', selectedPreset);
-        fd.append('mode', 'md');
-        fd.append('engine', 'vina');
-        fd.append('pose', pose || '1');
-        fd.append('include_hetatm', String(includeHetatm));
-      } else {
-        if (!receptorFile || !dockingFile) {
-          setNetworkError('Upload both a receptor PDB and a docking pose file.');
-          setLoading(false);
-          return;
-        }
-        fd.append('receptor_file', receptorFile);
-        fd.append('docking_file', dockingFile);
-        if (refFile) fd.append('reference_file', refFile);
-        if (refSmiles.trim()) fd.append('reference_smiles', refSmiles.trim());
-        fd.append('mode', mode);
-        fd.append('engine', engine);
-        fd.append('pose', pose || '1');
-        fd.append('include_hetatm', String(includeHetatm));
+      const usingBundledRec = isBundled && receptorBundledActive && !receptorFile;
+      const usingBundledDock = isBundled && dockingBundledActive && !dockingFile;
+      const usingBundledRef = Boolean(isBundled && refBundledActive && activePreset.refFile && !refFile && !refSmiles.trim());
+
+      if (!receptorFile && !usingBundledRec) {
+        setNetworkError('Upload a receptor structure (.pdb/.pdbqt) or switch Data Source to Bundled sample.');
+        setLoading(false);
+        return;
       }
+      if (!dockingFile && !usingBundledDock) {
+        setNetworkError('Upload a docked pose file (.pdbqt/.sdf/.dlg/.pdb) or switch Data Source to Bundled sample.');
+        setLoading(false);
+        return;
+      }
+
+      const fd = new FormData();
+      const anyBundled = usingBundledRec || usingBundledDock || usingBundledRef;
+      if (anyBundled) {
+        fd.append('sample_id', activePreset.id);
+        if (!usingBundledRef && !refFile && !refSmiles.trim()) {
+          fd.append('omit_sample_reference', 'true');
+        }
+      }
+      if (receptorFile) fd.append('receptor_file', receptorFile);
+      if (dockingFile) fd.append('docking_file', dockingFile);
+      if (refFile) fd.append('reference_file', refFile);
+      if (refSmiles.trim()) fd.append('reference_smiles', refSmiles.trim());
+      fd.append('mode', mode);
+      fd.append('engine', engine);
+      fd.append('pose', pose || '1');
+      fd.append('include_hetatm', String(includeHetatm));
+
       const res = await postBuild(fd);
       setResult(res);
     } catch (e) {
@@ -86,184 +139,195 @@ export default function BuildPlayground() {
     <div>
       <BackendStatusBar />
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-5">
-          <div className="d2m-panel overflow-hidden">
-            <div
-              className="flex items-center justify-between gap-2 border-b px-4 py-2.5"
-              style={{ backgroundColor: 'var(--raised)', borderColor: 'var(--rule)' }}
-            >
-              <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                1. Complex Inputs
-              </span>
-              <div
-                className="inline-flex overflow-hidden rounded-[2px] border text-xs"
-                style={{ borderColor: 'var(--rule-strong)' }}
+      {/* Explicit Top Mode & Data Source Bar matching Interactions & Ranking */}
+      <div
+        className="mb-6 flex flex-wrap items-center justify-between gap-4 pb-4"
+        style={{ borderBottom: '1px solid var(--rule)' }}
+      >
+        <div>
+          <div className="d2m-mono mb-1 text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--ink-3)' }}>
+            Build mode
+          </div>
+          <div
+            className="inline-flex overflow-hidden rounded-[2px] border text-xs"
+            style={{ borderColor: 'var(--rule-strong)' }}
+          >
+            {(
+              [
+                ['md', 'md (strict)'],
+                ['auto', 'auto'],
+                ['visualization', 'visualization'],
+              ] as const
+            ).map(([m, label], idx) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`px-3 py-1.5 font-medium transition ${idx > 0 ? 'border-l' : ''}`}
+                style={
+                  mode === m
+                    ? {
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-ink)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                    : {
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink-2)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                }
               >
-                {(['preset', 'upload'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setInputMode(m)}
-                    className="px-2.5 py-1 font-medium transition"
-                    style={
-                      inputMode === m
-                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)' }
-                    }
-                  >
-                    {m === 'preset' ? 'Presets' : 'Upload Files'}
-                  </button>
-                ))}
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <div className="d2m-mono mb-1 text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--ink-3)' }}>
+            Data source
+          </div>
+          <div
+            className="inline-flex overflow-hidden rounded-[2px] border text-xs"
+            style={{ borderColor: 'var(--rule-strong)' }}
+          >
+            {(
+              [
+                ['bundled', 'Bundled sample'],
+                ['upload', 'Upload my files'],
+              ] as const
+            ).map(([src, label], idx) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => handleDataSourceSwitch(src)}
+                className={`px-3 py-1.5 font-medium transition ${idx > 0 ? 'border-l' : ''}`}
+                style={
+                  dataSource === src
+                    ? {
+                        backgroundColor: 'var(--accent-wash)',
+                        color: 'var(--accent)',
+                        borderColor: 'var(--rule-strong)',
+                        fontWeight: 600,
+                      }
+                    : {
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink-2)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-8 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-5">
+          <div className="d2m-panel px-4 py-4">
+            {/* Step 1 · Inputs */}
+            <section aria-label="Step 1 Inputs">
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  1 · Inputs
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  Drop or pick files · ≤4 MB
+                </span>
               </div>
-            </div>
 
-            <div className="p-4">
-              {inputMode === 'preset' ? (
-                <div className="space-y-3">
-                  <div style={{ borderTop: '1px solid var(--rule)' }}>
-                    {PRESETS.map((p) => {
-                      const active = selectedPreset === p.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setSelectedPreset(p.id)}
-                          className="w-full border-b px-3 py-2.5 text-left transition"
-                          style={{
-                            borderColor: 'var(--rule)',
-                            borderLeft: active ? '2px solid var(--accent)' : '2px solid transparent',
-                            backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
-                          }}
-                        >
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                              {p.title}
-                            </span>
-                            <span
-                              className="d2m-mono shrink-0 text-[11px] font-semibold"
-                              style={{ color: p.tagTone === 'pass' ? 'var(--ok)' : 'var(--refused)' }}
-                            >
-                              ● {p.tag}
-                            </span>
-                          </div>
-                          <p className="mt-1 mb-0 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                            {p.note}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
-                    <label className="block">
-                      <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                        Pose index
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={9}
-                        value={pose}
-                        onChange={(e) => setPose(e.target.value)}
-                        className="d2m-input d2m-mono w-full"
-                      />
-                    </label>
-                    <label className="mt-6 flex items-center gap-2 font-medium" style={{ color: 'var(--ink-2)' }}>
-                      <input
-                        type="checkbox"
-                        checked={includeHetatm}
-                        onChange={(e) => setIncludeHetatm(e.target.checked)}
-                      />
-                      Keep receptor HETATM
-                    </label>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div className="grid grid-cols-3 gap-2">
-                    <label className="block">
-                      <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                        Mode
-                      </span>
-                      <select
-                        value={mode}
-                        onChange={(e) => setMode(e.target.value as 'md' | 'visualization' | 'auto')}
-                        className="d2m-input w-full"
+              {isBundled && (
+                <div className="mb-2.5 flex flex-wrap gap-1.5 pt-1">
+                  {PRESETS.map((p) => {
+                    const active = selectedPresetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPreset(p.id)}
+                        className="rounded-[2px] border px-2 py-1 text-[11.5px] font-medium transition"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent-wash)',
+                                borderColor: 'var(--accent)',
+                                color: 'var(--accent)',
+                              }
+                            : {
+                                backgroundColor: 'var(--surface)',
+                                borderColor: 'var(--rule-strong)',
+                                color: 'var(--ink-2)',
+                              }
+                        }
+                        title={p.note}
                       >
-                        <option value="md">md (strict)</option>
-                        <option value="auto">auto</option>
-                        <option value="visualization">visualization</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                        Engine
-                      </span>
-                      <select value={engine} onChange={(e) => setEngine(e.target.value)} className="d2m-input w-full">
-                        <option value="vina">vina</option>
-                        <option value="smina">smina</option>
-                        <option value="gnina">gnina</option>
-                        <option value="autodock4">autodock4</option>
-                        <option value="rdock">rdock</option>
-                        <option value="gold">gold</option>
-                        <option value="generic">generic</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                        Pose #
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={pose}
-                        onChange={(e) => setPose(e.target.value)}
-                        className="d2m-input d2m-mono w-full"
-                      />
-                    </label>
-                  </div>
+                        <span
+                          className="mr-1"
+                          style={{ color: p.tagTone === 'pass' ? 'var(--ok)' : 'var(--refused)' }}
+                        >
+                          ●
+                        </span>
+                        {p.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
+              <div style={{ borderTop: '1px solid var(--rule-strong)' }}>
+                <FileSlotRow
+                  label="Receptor structure"
+                  meta=".pdb, .pdbqt (-r)"
+                  required
+                  accept=".pdb,.pdbqt"
+                  uploadedFiles={receptorFile ? [receptorFile] : []}
+                  bundledLabel={isBundled && receptorBundledActive ? activePreset.receptorFile : null}
+                  onPickFiles={(files) => setReceptorFile(files[0] || null)}
+                  onClearUploaded={() => setReceptorFile(null)}
+                  onDismissBundled={() => setReceptorBundledActive(false)}
+                  onRestoreBundled={() => setReceptorBundledActive(true)}
+                  canRestoreBundled={isBundled && !receptorBundledActive}
+                />
+
+                <FileSlotRow
+                  label="Docked pose"
+                  meta=".pdbqt, .sdf, .sd, .mol2, .dlg, .pdb (-d)"
+                  required
+                  accept=".pdbqt,.sdf,.sd,.mol2,.dlg,.pdb"
+                  uploadedFiles={dockingFile ? [dockingFile] : []}
+                  bundledLabel={isBundled && dockingBundledActive ? activePreset.dockingFile : null}
+                  onPickFiles={(files) => setDockingFile(files[0] || null)}
+                  onClearUploaded={() => setDockingFile(null)}
+                  onDismissBundled={() => setDockingBundledActive(false)}
+                  onRestoreBundled={() => setDockingBundledActive(true)}
+                  canRestoreBundled={isBundled && !dockingBundledActive}
+                />
+
+                <FileSlotRow
+                  label="Reference ligand"
+                  meta=".sdf, .sd, .mol, .mol2 (-l) · required in --mode md on bond-lossy poses"
+                  required={mode === 'md' && !refSmiles.trim()}
+                  accept=".sdf,.sd,.mol,.mol2"
+                  uploadedFiles={refFile ? [refFile] : []}
+                  bundledLabel={
+                    isBundled && refBundledActive && activePreset.refFile && !refSmiles.trim()
+                      ? activePreset.refFile
+                      : null
+                  }
+                  onPickFiles={(files) => setRefFile(files[0] || null)}
+                  onClearUploaded={() => setRefFile(null)}
+                  onDismissBundled={() => setRefBundledActive(false)}
+                  onRestoreBundled={() => setRefBundledActive(true)}
+                  canRestoreBundled={Boolean(isBundled && !refBundledActive && activePreset.refFile && !refSmiles.trim())}
+                />
+
+                <div className="py-2.5 text-xs" style={{ borderBottom: '1px solid var(--rule)' }}>
                   <label className="block">
                     <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Receptor (<code className="d2m-mono">.pdb / .pdbqt</code>, max 4 MB)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".pdb,.pdbqt"
-                      onChange={(e) => setReceptorFile(e.target.files?.[0] || null)}
-                      className="d2m-input w-full"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Docked pose (<code className="d2m-mono">.pdbqt / .sdf / .dlg / .pdb</code>)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".pdbqt,.sdf,.sd,.mol2,.dlg,.pdb"
-                      onChange={(e) => setDockingFile(e.target.files?.[0] || null)}
-                      className="d2m-input w-full"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Reference ligand (<code className="d2m-mono">.sdf / .mol2</code> — required in md mode)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".sdf,.sd,.mol,.mol2"
-                      onChange={(e) => setRefFile(e.target.files?.[0] || null)}
-                      className="d2m-input w-full"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Or reference isomeric SMILES
+                      Or paste reference isomeric SMILES (optional)
                     </span>
                     <input
                       type="text"
@@ -273,28 +337,85 @@ export default function BuildPlayground() {
                       className="d2m-input d2m-mono w-full"
                     />
                   </label>
+                </div>
+              </div>
+            </section>
 
-                  <label className="flex items-center gap-2 font-medium" style={{ color: 'var(--ink-2)' }}>
+            {/* Step 2 · Configure */}
+            <section aria-label="Step 2 Configure" className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  2 · Configure
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  --mode {mode} · {engine}
+                </span>
+              </div>
+
+              <div className="space-y-3 pt-2.5 text-xs" style={{ borderTop: '1px solid var(--rule-strong)' }}>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block">
+                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
+                      Engine format
+                    </span>
+                    <select value={engine} onChange={(e) => setEngine(e.target.value)} className="d2m-input w-full">
+                      <option value="vina">vina</option>
+                      <option value="smina">smina</option>
+                      <option value="gnina">gnina</option>
+                      <option value="autodock4">autodock4</option>
+                      <option value="rdock">rdock</option>
+                      <option value="gold">gold</option>
+                      <option value="generic">generic</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
+                      Pose #
+                    </span>
                     <input
-                      type="checkbox"
-                      checked={includeHetatm}
-                      onChange={(e) => setIncludeHetatm(e.target.checked)}
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={pose}
+                      onChange={(e) => setPose(e.target.value)}
+                      className="d2m-input d2m-mono w-full"
                     />
-                    Retain receptor waters / cofactors (<code className="d2m-mono">--include-hetatm</code>)
                   </label>
                 </div>
-              )}
 
+                <label className="flex cursor-pointer items-center gap-2 font-medium" style={{ color: 'var(--ink-2)' }}>
+                  <input
+                    type="checkbox"
+                    checked={includeHetatm}
+                    onChange={(e) => setIncludeHetatm(e.target.checked)}
+                  />
+                  <span>
+                    Retain receptor waters / cofactors (<code className="d2m-mono">--include-hetatm</code>)
+                  </span>
+                </label>
+              </div>
+            </section>
+
+            {/* Step 3 · Run */}
+            <section aria-label="Step 3 Run" className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  3 · Run
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  dock2md build
+                </span>
+              </div>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void handleRun()}
-                className="d2m-btn-primary mt-4 inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm"
+                className="d2m-btn-primary inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loading ? 'Running dock2md build…' : 'Build complex'}
               </button>
-            </div>
+            </section>
           </div>
 
           {networkError && (
@@ -400,6 +521,7 @@ export default function BuildPlayground() {
             mode="complex"
             pdbData={result?.ok ? result.complex_pdb : null}
             height={490}
+            resizableHeight
             title="Verified 3D Protein–Ligand Complex (Binding Pocket)"
           />
           <CliCommandBox command={result?.cli_command} stdout={result?.stdout} stderr={result?.stderr} />

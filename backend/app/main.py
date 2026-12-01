@@ -148,9 +148,12 @@ async def api_reconstruct(
 
     if sample_id and sample_id in RECONSTRUCT_SAMPLES:
         spec = RECONSTRUCT_SAMPLES[sample_id]
-        pose_filename = spec["pose_file"]
-        pose_bytes = sample_path(pose_filename).read_bytes()
-        pose_kind = spec["pose_kind"]
+        if pose_upload:
+            pose_filename, pose_bytes = pose_upload
+        else:
+            pose_filename = spec["pose_file"]
+            pose_bytes = sample_path(pose_filename).read_bytes()
+            pose_kind = spec["pose_kind"]
         if ref_upload:
             ref_filename, ref_bytes = ref_upload
             reference_smiles = None
@@ -188,6 +191,7 @@ async def api_build(
     engine: str = Form(default="vina"),
     pose: str = Form(default="1"),
     include_hetatm: bool = Form(default=False),
+    omit_sample_reference: bool = Form(default=False),
     reference_smiles: str | None = Form(default=None),
     receptor_file: UploadFile | None = File(default=None),
     docking_file: UploadFile | None = File(default=None),
@@ -210,7 +214,7 @@ async def api_build(
             reference_smiles = None
         elif reference_smiles and reference_smiles.strip():
             ref_filename, ref_bytes = None, None
-        elif spec["reference_file"]:
+        elif spec["reference_file"] and not omit_sample_reference:
             ref_filename = spec["reference_file"]
             ref_bytes = sample_path(ref_filename).read_bytes()
         else:

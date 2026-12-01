@@ -1,0 +1,74 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default {...Astro.props}><slot /></Default>
+
+<div class="d2m-site-footer not-content">
+	<div class="d2m-site-footer-inner">
+		<div>
+			<strong>Dock2MD v0.5.1</strong> · Author:{' '}
+			<a href="https://orcid.org/0009-0007-6921-2211" target="_blank" rel="noopener noreferrer">
+				Md Misbah Uddin Shakib
+			</a>{' '}
+			<span class="d2m-mono">(ORCID 0009-0007-6921-2211)</span> · Dept. of Biochemistry &amp; Molecular Biology, MBSTU
+		</div>
+		<div class="d2m-site-footer-links">
+			<span>
+				Cite:{' '}
+				<a href="https://doi.org/10.5281/zenodo.24650808" target="_blank" rel="noopener noreferrer" class="d2m-mono">
+					10.5281/zenodo.24650808
+				</a>
+			</span>
+			<span>·</span>
+			<a href="/reference/benchmarks/#how-to-cite-dock2md">BibTeX &amp; Archives</a>
+			<span>·</span>
+			<a href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb" target="_blank" rel="noopener noreferrer">
+				Google Colab
+			</a>
+			<span>·</span>
+			<a href="https://github.com/MUShakibbb/Dock2MD" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
+		</div>
+	</div>
+</div>
+
+<style>
+	.d2m-site-footer {
+		margin-top: 2.5rem;
+		padding-top: 1.15rem;
+		border-top: 1px solid var(--rule);
+		font-size: 0.78rem;
+		line-height: 1.6;
+		color: var(--ink-3);
+	}
+
+	.d2m-site-footer-inner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem 1.25rem;
+	}
+
+	.d2m-site-footer strong {
+		color: var(--ink);
+		font-weight: 600;
+	}
+
+	.d2m-site-footer a {
+		color: var(--ink-2);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.d2m-site-footer a:hover {
+		color: var(--accent);
+	}
+
+	.d2m-site-footer-links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+	}
+</style>

@@ -123,12 +123,20 @@ const WORKBENCHES = [
         and reproducible GROMACS MD.
       </p>
 
-      <div class="mt-7 flex flex-wrap items-center gap-5">
+      <div class="mt-7 flex flex-wrap items-center gap-3.5">
         <a
-          href="/playground/existing-docking/"
+          href="/playground/"
           class="d2m-btn-primary inline-flex items-center px-5 py-2.5 text-sm no-underline"
         >
-          Open Live Workbench
+          Open Live Workbenches
+        </a>
+        <a
+          href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="d2m-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-sm no-underline"
+        >
+          Run in Google Colab (Free GPU) ↗
         </a>
         <a
           href="/getting-started/quickstart/"
@@ -139,11 +147,44 @@ const WORKBENCHES = [
         </a>
         <a
           href="https://github.com/MUShakibbb/Dock2MD"
+          target="_blank"
+          rel="noopener noreferrer"
           class="d2m-mono text-xs underline underline-offset-4"
           style="color: var(--ink-3);"
         >
           GitHub (v0.5.1)
         </a>
+        <a
+          href="#cite"
+          class="d2m-mono text-xs underline underline-offset-4"
+          style="color: var(--accent);"
+        >
+          Cite Dock2MD
+        </a>
+      </div>
+
+      <div
+        class="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-4 text-xs"
+        style="border-top: 1px solid var(--rule); color: var(--ink-2);"
+      >
+        <span>
+          <strong style="color: var(--ink);">Author:</strong>{' '}
+          <a
+            href="https://orcid.org/0009-0007-6921-2211"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-medium underline underline-offset-2"
+            style="color: var(--ink);"
+          >
+            Md Misbah Uddin Shakib
+          </a>
+        </span>
+        <span class="d2m-mono text-[11px]" style="color: var(--ink-3);">
+          ORCID 0009-0007-6921-2211
+        </span>
+        <span style="color: var(--ink-3);">
+          · Dept. of Biochemistry &amp; Molecular Biology, MBSTU
+        </span>
       </div>
     </div>
 
@@ -321,6 +362,8 @@ const WORKBENCHES = [
         Need GPU docking or multi-ns GROMACS production runs? Use the{' '}
         <a
           href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
+          target="_blank"
+          rel="noopener noreferrer"
           class="underline underline-offset-2"
           style="color: var(--ink);"
         >
@@ -336,4 +379,149 @@ const WORKBENCHES = [
       </span>
     </div>
   </section>
+
+  <!-- 6. Author & Citation Section -->
+  <section id="cite" class="py-10" style="border-top: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Author &amp; Citation
+      </h2>
+      <a
+        href="/reference/benchmarks/#how-to-cite-dock2md"
+        class="text-sm font-medium underline underline-offset-4"
+        style="color: var(--accent);"
+      >
+        Archives, DOIs &amp; CITATION.cff →
+      </a>
+    </div>
+
+    <div class="grid gap-8 lg:grid-cols-12">
+      <div class="space-y-3 text-sm lg:col-span-5" style="color: var(--ink-2);">
+        <div>
+          <div class="d2m-mono text-[11px] uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+            Developer &amp; Author
+          </div>
+          <div class="mt-1 text-base font-semibold" style="color: var(--ink);">
+            Md Misbah Uddin Shakib
+          </div>
+          <p class="mt-1 mb-0 leading-relaxed">
+            Department of Biochemistry and Molecular Biology, Mawlana Bhashani Science and Technology University.
+          </p>
+          <p class="d2m-mono mt-1.5 mb-0 text-xs">
+            ORCID:{' '}
+            <a
+              href="https://orcid.org/0009-0007-6921-2211"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="underline underline-offset-2"
+              style="color: var(--accent);"
+            >
+              0009-0007-6921-2211
+            </a>
+          </p>
+        </div>
+
+        <div class="pt-2" style="border-top: 1px solid var(--rule);">
+          <div class="d2m-mono text-[11px] uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+            Permanent Zenodo Archives
+          </div>
+          <ul class="mt-1.5 mb-0 list-none space-y-1 p-0 text-xs">
+            <li>
+              <strong style="color: var(--ink);">Software (v0.5.0 baseline):</strong>{' '}
+              <a
+                href="https://doi.org/10.5281/zenodo.24650808"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="d2m-mono underline underline-offset-2"
+                style="color: var(--accent);"
+              >
+                10.5281/zenodo.24650808
+              </a>
+            </li>
+            <li>
+              <strong style="color: var(--ink);">Benchmarks &amp; tables:</strong>{' '}
+              <a
+                href="https://doi.org/10.5281/zenodo.24582762"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="d2m-mono underline underline-offset-2"
+                style="color: var(--accent);"
+              >
+                10.5281/zenodo.24582762
+              </a>
+            </li>
+            <li>
+              <strong style="color: var(--ink);">Concept DOI (all versions):</strong>{' '}
+              <a
+                href="https://doi.org/10.5281/zenodo.24650807"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="d2m-mono underline underline-offset-2"
+                style="color: var(--accent);"
+              >
+                10.5281/zenodo.24650807
+              </a>
+            </li>
+          </ul>
+          <p class="mt-2.5 mb-0 text-xs" style="color: var(--ink-3);">
+            Every Dock2MD run also writes a <code class="d2m-mono">CITATION.txt</code> listing the exact external tools
+            (RDKit, PLIP, Open Babel, Vina/Smina/GNINA, ACPYPE, GROMACS) invoked — cite those tools as well.
+          </p>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7">
+        <div class="d2m-panel overflow-hidden">
+          <div
+            class="flex items-center justify-between gap-2 border-b px-3.5 py-2"
+            style="background: var(--raised); border-color: var(--rule);"
+          >
+            <span class="d2m-mono text-xs font-medium" style="color: var(--ink);">
+              BibTeX · Dock2MD
+            </span>
+            <button
+              type="button"
+              id="d2m-copy-bibtex"
+              class="d2m-btn-secondary px-2.5 py-1 text-xs"
+            >
+              Copy BibTeX
+            </button>
+          </div>
+          <pre
+            id="d2m-bibtex-block"
+            class="d2m-mono m-0 overflow-x-auto p-3.5 text-xs leading-relaxed"
+            style="background: var(--code-bg); color: var(--code-ink);"
+          >{`@software{shakib_dock2md_2026,
+  author       = {Shakib, Md Misbah Uddin},
+  title        = {Dock2MD: A Modular, Auditable Workflow for Structure-Based Drug Design},
+  version      = {0.5.0},
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24650808},
+  url          = {https://github.com/MUShakibbb/Dock2MD}
+}`}</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const btn = document.getElementById('d2m-copy-bibtex');
+      const block = document.getElementById('d2m-bibtex-block');
+      if (!btn || !block) return;
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(block.textContent || '');
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => {
+            btn.textContent = orig;
+          }, 1600);
+        } catch {
+          // ignore clipboard errors
+        }
+      });
+    })();
+  </script>
 </div>

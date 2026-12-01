@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Archive, Download, Maximize2, Minimize2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Archive, ChevronDown, ChevronRight, Download, Maximize2, Minimize2 } from 'lucide-react';
 import CliCommandBox from '../CliCommandBox';
 import Viewer3D, { PLIP_COLORS } from '../Viewer3D';
 import { downloadTextFile, getJobZipUrl, rowsToCsv } from '../../lib/api';
-import type { ExistingDockingResponse, JobStatusResponse } from '../../lib/types';
+import type { ExistingDockingResponse, InteractionRow, JobStatusResponse } from '../../lib/types';
 
 interface Props {
   running: boolean;
@@ -357,9 +357,75 @@ interface TablesProps {
   onSelectComplex: (stem: string) => void;
 }
 
+interface PoseContactGroup {
+  key: string;
+  identifier: string;
+  pose: string;
+  rows: InteractionRow[];
+  typeCounts: [string, number][];
+  complexStem: string | null;
+}
+
 export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSelectComplex }: TablesProps) {
   const [showAllRankCols, setShowAllRankCols] = useState(false);
-  const [visibleInteractions, setVisibleInteractions] = useState(100);
+
+  const poseGroups = useMemo<PoseContactGroup[]>(() => {
+    const map = new Map<string, InteractionRow[]>();
+    for (const row of result.interactions) {
+      const k = `${row.identifier}::${row.pose}`;
+      const list = map.get(k);
+      if (list) list.push(row);
+      else map.set(k, [row]);
+    }
+    const groups: PoseContactGroup[] = [];
+    for (const [key, rows] of map.entries()) {
+      const first = rows[0];
+      const counts = new Map<string, number>();
+      for (const r of rows) {
+        const itype = (r.interaction_type || '').toLowerCase();
+        counts.set(itype, (counts.get(itype) || 0) + 1);
+      }
+      const candPoseStem = `${first.identifier}_pose${first.pose}_complex`;
+      const complexStem = allComplexKeys.includes(candPoseStem)
+        ? candPoseStem
+        : allComplexKeys.includes(first.identifier)
+        ? first.identifier
+        : null;
+      groups.push({
+        key,
+        identifier: first.identifier,
+        pose: first.pose,
+        rows,
+        typeCounts: Array.from(counts.entries()),
+        complexStem,
+      });
+    }
+    return groups;
+  }, [result.interactions, allComplexKeys]);
+
+  // Expand ONLY the first pose by default; clicking any other pose row toggles its full details
+  const [expandedPoses, setExpandedPoses] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (poseGroups.length > 0) {
+      setExpandedPoses({ [poseGroups[0].key]: true });
+    } else {
+      setExpandedPoses({});
+    }
+  }, [result, poseGroups.length > 0 ? poseGroups[0].key : '']);
+
+  const togglePoseGroup = (key: string) => {
+    setExpandedPoses((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const expandAllPoses = () => {
+    const next: Record<string, boolean> = {};
+    for (const g of poseGroups) next[g.key] = true;
+    setExpandedPoses(next);
+  };
+
+  const collapseAllPoses = () => {
+    setExpandedPoses({});
+  };
 
   const extraRankingCols = useMemo(() => {
     if (!result.ranking?.length) return [];
@@ -501,85 +567,165 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
           <h2 className="d2m-serif m-0 text-[1.25rem]" style={{ color: 'var(--ink)' }}>
             PLIP 3.0.0 contacts{' '}
             <span className="d2m-mono text-xs font-normal" style={{ color: 'var(--ink-3)' }}>
-              interactions.csv · {result.interactions.length}
+              interactions.csv · {poseGroups.length} pose(s) · {result.interactions.length}
               {result.interactions_total && result.interactions_total > result.interactions.length
                 ? ` of ${result.interactions_total}`
                 : ''}{' '}
-              rows
+              contacts
             </span>
           </h2>
+          {poseGroups.length > 1 && (
+            <div className="flex items-center gap-2 text-xs">
+              <span style={{ color: 'var(--ink-3)' }}>Click any pose row to inspect contacts</span>
+              <button type="button" onClick={expandAllPoses} className="d2m-btn-secondary px-2 py-0.5 text-xs">
+                Expand all
+              </button>
+              <button type="button" onClick={collapseAllPoses} className="d2m-btn-secondary px-2 py-0.5 text-xs">
+                Collapse all
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="overflow-x-auto" style={{ borderTop: '2px solid var(--ink)' }}>
-          <table className="w-full border-collapse text-left text-[12.5px]">
-            <thead
-              className="sticky top-0"
-              style={{ backgroundColor: 'var(--paper)', borderBottom: '1px solid var(--rule-strong)' }}
-            >
-              <tr style={{ color: 'var(--ink)' }}>
-                <th className="px-3 py-2 font-semibold">Compound</th>
-                <th className="num px-3 py-2 font-semibold">Pose</th>
-                <th className="px-3 py-2 font-semibold">Residue</th>
-                <th className="px-3 py-2 font-semibold">Interaction</th>
-                <th className="num px-3 py-2 font-semibold">Dist (Å)</th>
-                <th className="num px-3 py-2 font-semibold">Angle (°)</th>
-                <th className="px-3 py-2 font-semibold">Chemistry basis</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.interactions.slice(0, visibleInteractions).map((row, idx) => {
-                const meta = PLIP_COLORS[(row.interaction_type || '').toLowerCase()];
-                return (
-                  <tr key={idx} style={{ borderBottom: '1px solid var(--rule)' }}>
-                    <td className="d2m-mono px-3 py-1.5" style={{ color: 'var(--ink)' }}>
-                      {row.identifier}
-                    </td>
-                    <td className="num px-3 py-1.5" style={{ color: 'var(--ink-2)' }}>
-                      {row.pose}
-                    </td>
-                    <td className="d2m-mono px-3 py-1.5 font-semibold" style={{ color: 'var(--ink)' }}>
-                      {row.protein_chain}:{row.protein_resname}
-                      {row.protein_resnum}
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: 'var(--ink)' }}>
-                        <span
-                          className="inline-block h-2 w-2 rounded-[1px]"
-                          style={{ backgroundColor: meta?.hex || '#64748b' }}
-                        />
-                        {meta?.label || row.interaction_type}
+          <div style={{ borderBottom: '2px solid var(--ink)' }}>
+            {poseGroups.map((group) => {
+              const isOpen = Boolean(expandedPoses[group.key]);
+              const isViewing3D = Boolean(group.complexStem && selectedComplexKey === group.complexStem);
+              return (
+                <div key={group.key} style={{ borderBottom: '1px solid var(--rule)' }}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isOpen}
+                    onClick={() => togglePoseGroup(group.key)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        togglePoseGroup(group.key);
+                      }
+                    }}
+                    className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-3 py-2.5 transition"
+                    style={{
+                      backgroundColor: isOpen ? 'var(--raised)' : 'var(--surface)',
+                      boxShadow: isViewing3D ? 'inset 2px 0 0 var(--accent)' : undefined,
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+                      <span style={{ color: 'var(--ink-3)' }}>
+                        {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                       </span>
-                    </td>
-                    <td className="num px-3 py-1.5" style={{ color: 'var(--ink-2)' }}>
-                      {row.distance}
-                    </td>
-                    <td className="num px-3 py-1.5" style={{ color: 'var(--ink-2)' }}>
-                      {row.angle || '—'}
-                    </td>
-                    <td className="d2m-mono px-3 py-1.5 text-xs" style={{ color: 'var(--ink-3)' }}>
-                      {row.chemistry_basis || '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      <span className="d2m-mono font-semibold" style={{ color: 'var(--ink)' }}>
+                        {group.identifier}
+                      </span>
+                      <span
+                        className="d2m-mono rounded-[2px] border px-1.5 py-0.5 text-[11px]"
+                        style={{
+                          borderColor: 'var(--rule-strong)',
+                          backgroundColor: 'var(--surface)',
+                          color: 'var(--ink-2)',
+                        }}
+                      >
+                        Pose {group.pose}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {group.typeCounts.map(([itype, cnt]) => {
+                          const meta = PLIP_COLORS[itype];
+                          return (
+                            <span
+                              key={itype}
+                              className="inline-flex items-center gap-1"
+                              style={{ color: 'var(--ink-2)' }}
+                            >
+                              <span
+                                className="inline-block h-2 w-2 rounded-[1px]"
+                                style={{ backgroundColor: meta?.hex || '#64748b' }}
+                              />
+                              <span>
+                                {meta?.label || itype} ({cnt})
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-        {result.interactions.length > visibleInteractions && (
-          <div className="mt-3 flex items-center justify-between text-xs" style={{ color: 'var(--ink-3)' }}>
-            <span>
-              Showing {visibleInteractions} of {result.interactions.length} loaded rows
-            </span>
-            <button
-              type="button"
-              onClick={() => setVisibleInteractions((n) => n + 150)}
-              className="d2m-btn-secondary px-2.5 py-1 text-xs"
-            >
-              Show 150 more rows
-            </button>
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="d2m-mono" style={{ color: 'var(--ink-3)' }}>
+                        {group.rows.length} contact{group.rows.length === 1 ? '' : 's'}
+                      </span>
+                      {group.complexStem && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectComplex(group.complexStem!);
+                          }}
+                          className="font-medium underline underline-offset-4"
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          {isViewing3D ? 'Viewing 3D' : 'View 3D'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isOpen && (
+                    <div className="overflow-x-auto" style={{ borderTop: '1px solid var(--rule)' }}>
+                      <table className="w-full border-collapse text-left text-[12.5px]">
+                        <thead
+                          style={{ backgroundColor: 'var(--paper)', borderBottom: '1px solid var(--rule-strong)' }}
+                        >
+                          <tr style={{ color: 'var(--ink)' }}>
+                            <th className="px-4 py-1.5 font-semibold">Residue</th>
+                            <th className="px-3 py-1.5 font-semibold">Interaction</th>
+                            <th className="num px-3 py-1.5 font-semibold">Dist (Å)</th>
+                            <th className="num px-3 py-1.5 font-semibold">Angle (°)</th>
+                            <th className="px-3 py-1.5 font-semibold">Chemistry basis</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.rows.map((row, idx) => {
+                            const meta = PLIP_COLORS[(row.interaction_type || '').toLowerCase()];
+                            return (
+                              <tr key={idx} style={{ borderBottom: '1px solid var(--rule)' }}>
+                                <td className="d2m-mono px-4 py-1.5 font-semibold" style={{ color: 'var(--ink)' }}>
+                                  {row.protein_chain}:{row.protein_resname}
+                                  {row.protein_resnum}
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <span
+                                    className="inline-flex items-center gap-1.5 font-medium"
+                                    style={{ color: 'var(--ink)' }}
+                                  >
+                                    <span
+                                      className="inline-block h-2 w-2 rounded-[1px]"
+                                      style={{ backgroundColor: meta?.hex || '#64748b' }}
+                                    />
+                                    {meta?.label || row.interaction_type}
+                                  </span>
+                                </td>
+                                <td className="num px-3 py-1.5" style={{ color: 'var(--ink-2)' }}>
+                                  {row.distance}
+                                </td>
+                                <td className="num px-3 py-1.5" style={{ color: 'var(--ink-2)' }}>
+                                  {row.angle || '—'}
+                                </td>
+                                <td className="d2m-mono px-3 py-1.5 text-xs" style={{ color: 'var(--ink-3)' }}>
+                                  {row.chemistry_basis || '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        )}
+        </div>
       </section>
     </div>
   );

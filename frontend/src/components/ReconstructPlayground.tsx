@@ -3,40 +3,56 @@ import { Download, Loader2 } from 'lucide-react';
 import BackendStatusBar from './BackendStatusBar';
 import CliCommandBox from './CliCommandBox';
 import Viewer3D from './Viewer3D';
+import FileSlotRow from './workbench/FileSlotRow';
 import { downloadTextFile, postReconstruct } from '../lib/api';
 import type { ReconstructResponse } from '../lib/types';
 
 const PRESETS = [
   {
     id: 'ache_donepezil_clean',
+    shortLabel: 'AChE Clean (Pass)',
     title: 'AChE (4EY7) + Donepezil (Clean R-Enantiomer)',
     tag: 'Pass · 57 atoms',
     tagTone: 'pass' as const,
+    poseKind: 'complex' as const,
+    poseFile: 'ache_complex.pdb',
+    refFile: 'ache_donepezil_ref.sdf',
     note: 'Real AChE–Donepezil complex paired with matching (R)-Donepezil reference SDF.',
   },
   {
     id: 'ache_donepezil_inverted',
+    shortLabel: 'AChE Inverted (Refused)',
     title: 'AChE (4EY7) + Inverted Enantiomer Ref',
     tag: 'Refused · C6 stereo',
     tagTone: 'refuse' as const,
+    poseKind: 'complex' as const,
+    poseFile: 'ache_complex.pdb',
+    refFile: 'ache_donepezil_inverted.sdf',
     note: 'Same (R)-pose paired against opposite (S)-reference triggers realised-geometry stereo refusal on C6.',
   },
   {
     id: 't4l_basic_clean',
+    shortLabel: 'T4 Lysozyme (Pass)',
     title: 'T4 Lysozyme (Bundled Example)',
     tag: 'Pass · Fast',
     tagTone: 'pass' as const,
+    poseKind: 'complex' as const,
+    poseFile: 't4l_complex.pdb',
+    refFile: 't4l_reference.sdf',
     note: 'Lightweight complex from examples/protein-ligand-basic/.',
   },
 ];
 
 export default function ReconstructPlayground() {
-  const [inputMode, setInputMode] = useState<'preset' | 'upload'>('preset');
-  const [selectedPreset, setSelectedPreset] = useState<string>(PRESETS[0].id);
-  const [poseKind, setPoseKind] = useState<'docking' | 'complex'>('docking');
+  const [dataSource, setDataSource] = useState<'bundled' | 'upload'>('bundled');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(PRESETS[0].id);
+  const [poseKind, setPoseKind] = useState<'docking' | 'complex'>('complex');
   const [poseIndex, setPoseIndex] = useState<number>(1);
+
   const [poseFile, setPoseFile] = useState<File | null>(null);
+  const [poseBundledActive, setPoseBundledActive] = useState<boolean>(true);
   const [refFile, setRefFile] = useState<File | null>(null);
+  const [refBundledActive, setRefBundledActive] = useState<boolean>(true);
   const [refSmiles, setRefSmiles] = useState<string>('');
   const [ligandResname, setLigandResname] = useState<string>('');
 
@@ -44,35 +60,64 @@ export default function ReconstructPlayground() {
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [result, setResult] = useState<ReconstructResponse | null>(null);
 
-  const handleRun = async (presetOverride?: string) => {
+  const activePreset = PRESETS.find((p) => p.id === selectedPresetId) || PRESETS[0];
+  const isBundled = dataSource === 'bundled';
+
+  const handleDataSourceSwitch = (next: 'bundled' | 'upload') => {
+    setDataSource(next);
+    const on = next === 'bundled';
+    setPoseBundledActive(on);
+    setRefBundledActive(on);
+    if (next === 'upload' && !poseFile) {
+      setPoseKind('docking');
+    } else if (next === 'bundled') {
+      setPoseKind(activePreset.poseKind);
+    }
+    setNetworkError(null);
+  };
+
+  const handleSelectPreset = (id: string) => {
+    const p = PRESETS.find((x) => x.id === id) || PRESETS[0];
+    setSelectedPresetId(id);
+    setDataSource('bundled');
+    setPoseKind(p.poseKind);
+    setPoseFile(null);
+    setRefFile(null);
+    setPoseBundledActive(true);
+    setRefBundledActive(true);
+    setRefSmiles('');
+    setNetworkError(null);
+  };
+
+  const handleRun = async () => {
     setLoading(true);
     setNetworkError(null);
     try {
-      const fd = new FormData();
-      if (presetOverride || inputMode === 'preset') {
-        const pid = presetOverride || selectedPreset;
-        fd.append('sample_id', pid);
-        if (refSmiles.trim() && !presetOverride) {
-          fd.append('reference_smiles', refSmiles.trim());
-        }
-      } else {
-        if (!poseFile) {
-          setNetworkError('Upload a pose file (.pdbqt, .sdf, .mol2, or complex .pdb).');
-          setLoading(false);
-          return;
-        }
-        if (!refFile && !refSmiles.trim()) {
-          setNetworkError('Upload a reference ligand (.sdf/.mol2) or paste an isomeric SMILES string.');
-          setLoading(false);
-          return;
-        }
-        fd.append('pose_kind', poseKind);
-        fd.append('pose_index', String(poseIndex));
-        fd.append('pose_file', poseFile);
-        if (refFile) fd.append('reference_file', refFile);
-        if (refSmiles.trim()) fd.append('reference_smiles', refSmiles.trim());
-        if (ligandResname.trim()) fd.append('ligand_resname', ligandResname.trim());
+      const usingBundledPose = isBundled && poseBundledActive && !poseFile;
+      const usingBundledRef = isBundled && refBundledActive && !refFile && !refSmiles.trim();
+
+      if (!poseFile && !usingBundledPose) {
+        setNetworkError('Upload a pose or complex file (.pdbqt, .pdb, .sdf, .mol2, .dlg) or switch to Bundled sample.');
+        setLoading(false);
+        return;
       }
+      if (!refFile && !refSmiles.trim() && !usingBundledRef) {
+        setNetworkError('Upload a reference ligand (.sdf/.mol2), paste an isomeric SMILES, or restore the bundled sample.');
+        setLoading(false);
+        return;
+      }
+
+      const fd = new FormData();
+      if (usingBundledPose || usingBundledRef) {
+        fd.append('sample_id', activePreset.id);
+      }
+      fd.append('pose_kind', poseKind);
+      fd.append('pose_index', String(poseIndex));
+      if (poseFile) fd.append('pose_file', poseFile);
+      if (refFile) fd.append('reference_file', refFile);
+      if (refSmiles.trim()) fd.append('reference_smiles', refSmiles.trim());
+      if (ligandResname.trim()) fd.append('ligand_resname', ligandResname.trim());
+
       const res = await postReconstruct(fd);
       setResult(res);
     } catch (e) {
@@ -86,168 +131,255 @@ export default function ReconstructPlayground() {
     <div>
       <BackendStatusBar />
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-5">
-          <div className="d2m-panel overflow-hidden">
-            <div
-              className="flex items-center justify-between gap-2 border-b px-4 py-2.5"
-              style={{ backgroundColor: 'var(--raised)', borderColor: 'var(--rule)' }}
-            >
-              <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                1. Coordinate & Chemistry Authorities
-              </span>
-              <div
-                className="inline-flex overflow-hidden rounded-[2px] border text-xs"
-                style={{ borderColor: 'var(--rule-strong)' }}
+      {/* Explicit Top Mode & Data Source Bar matching Interactions & Ranking */}
+      <div
+        className="mb-6 flex flex-wrap items-center justify-between gap-4 pb-4"
+        style={{ borderBottom: '1px solid var(--rule)' }}
+      >
+        <div>
+          <div className="d2m-mono mb-1 text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--ink-3)' }}>
+            Coordinate source
+          </div>
+          <div
+            className="inline-flex overflow-hidden rounded-[2px] border text-xs"
+            style={{ borderColor: 'var(--rule-strong)' }}
+          >
+            {(
+              [
+                ['docking', 'Docked Pose (-d)'],
+                ['complex', 'Complex PDB (-c)'],
+              ] as const
+            ).map(([k, label], idx) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPoseKind(k)}
+                className={`px-3 py-1.5 font-medium transition ${idx > 0 ? 'border-l' : ''}`}
+                style={
+                  poseKind === k
+                    ? {
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-ink)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                    : {
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink-2)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                }
               >
-                {(['preset', 'upload'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setInputMode(m)}
-                    className="px-2.5 py-1 font-medium transition"
-                    style={
-                      inputMode === m
-                        ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
-                        : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)' }
-                    }
-                  >
-                    {m === 'preset' ? 'Presets' : 'Upload Files'}
-                  </button>
-                ))}
-              </div>
-            </div>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-            <div className="p-4">
-              {inputMode === 'preset' ? (
-                <div style={{ borderTop: '1px solid var(--rule)' }}>
+        <div>
+          <div className="d2m-mono mb-1 text-[11px] uppercase tracking-[0.08em]" style={{ color: 'var(--ink-3)' }}>
+            Data source
+          </div>
+          <div
+            className="inline-flex overflow-hidden rounded-[2px] border text-xs"
+            style={{ borderColor: 'var(--rule-strong)' }}
+          >
+            {(
+              [
+                ['bundled', 'Bundled sample'],
+                ['upload', 'Upload my files'],
+              ] as const
+            ).map(([src, label], idx) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => handleDataSourceSwitch(src)}
+                className={`px-3 py-1.5 font-medium transition ${idx > 0 ? 'border-l' : ''}`}
+                style={
+                  dataSource === src
+                    ? {
+                        backgroundColor: 'var(--accent-wash)',
+                        color: 'var(--accent)',
+                        borderColor: 'var(--rule-strong)',
+                        fontWeight: 600,
+                      }
+                    : {
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--ink-2)',
+                        borderColor: 'var(--rule-strong)',
+                      }
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-8 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-5">
+          <div className="d2m-panel px-4 py-4">
+            {/* Step 1 · Inputs */}
+            <section aria-label="Step 1 Inputs">
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  1 · Inputs
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  Drop or pick files · ≤4 MB
+                </span>
+              </div>
+
+              {isBundled && (
+                <div className="mb-2.5 flex flex-wrap gap-1.5 pt-1">
                   {PRESETS.map((p) => {
-                    const active = selectedPreset === p.id;
+                    const active = selectedPresetId === p.id;
                     return (
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => setSelectedPreset(p.id)}
-                        className="w-full border-b px-3 py-2.5 text-left transition"
-                        style={{
-                          borderColor: 'var(--rule)',
-                          borderLeft: active ? '2px solid var(--accent)' : '2px solid transparent',
-                          backgroundColor: active ? 'var(--accent-wash)' : 'transparent',
-                        }}
+                        onClick={() => handleSelectPreset(p.id)}
+                        className="rounded-[2px] border px-2 py-1 text-[11.5px] font-medium transition"
+                        style={
+                          active
+                            ? {
+                                backgroundColor: 'var(--accent-wash)',
+                                borderColor: 'var(--accent)',
+                                color: 'var(--accent)',
+                              }
+                            : {
+                                backgroundColor: 'var(--surface)',
+                                borderColor: 'var(--rule-strong)',
+                                color: 'var(--ink-2)',
+                              }
+                        }
+                        title={p.note}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
-                            {p.title}
-                          </span>
-                          <span
-                            className="d2m-mono shrink-0 text-[11px] font-semibold"
-                            style={{ color: p.tagTone === 'pass' ? 'var(--ok)' : 'var(--refused)' }}
-                          >
-                            ● {p.tag}
-                          </span>
-                        </div>
-                        <p className="mt-1 mb-0 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                          {p.note}
-                        </p>
+                        <span
+                          className="mr-1"
+                          style={{ color: p.tagTone === 'pass' ? 'var(--ok)' : 'var(--refused)' }}
+                        >
+                          ●
+                        </span>
+                        {p.shortLabel}
                       </button>
                     );
                   })}
                 </div>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <label className="block">
-                      <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                        Pose input kind
-                      </span>
-                      <select
-                        value={poseKind}
-                        onChange={(e) => setPoseKind(e.target.value as 'docking' | 'complex')}
-                        className="d2m-input w-full"
-                      >
-                        <option value="docking">Docked pose (.pdbqt / .sdf / .dlg)</option>
-                        <option value="complex">Complex PDB (-c)</option>
-                      </select>
-                    </label>
-                    {poseKind === 'docking' ? (
-                      <label className="block">
-                        <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                          Pose index (1-based)
-                        </span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={poseIndex}
-                          onChange={(e) => setPoseIndex(Number(e.target.value) || 1)}
-                          className="d2m-input d2m-mono w-full"
-                        />
-                      </label>
-                    ) : (
-                      <label className="block">
-                        <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                          Ligand resname (optional)
-                        </span>
-                        <input
-                          type="text"
-                          placeholder="Auto-detect"
-                          value={ligandResname}
-                          onChange={(e) => setLigandResname(e.target.value)}
-                          className="d2m-input d2m-mono w-full"
-                        />
-                      </label>
-                    )}
-                  </div>
+              )}
 
+              <div style={{ borderTop: '1px solid var(--rule-strong)' }}>
+                <FileSlotRow
+                  label={poseKind === 'complex' ? 'Complex PDB (coordinate authority)' : 'Docked pose (coordinate authority)'}
+                  meta={poseKind === 'complex' ? '.pdb (-c)' : '.pdbqt, .sdf, .sd, .mol, .mol2, .dlg (-d)'}
+                  required
+                  accept=".pdbqt,.pdb,.sdf,.sd,.mol,.mol2,.dlg"
+                  uploadedFiles={poseFile ? [poseFile] : []}
+                  bundledLabel={isBundled && poseBundledActive ? activePreset.poseFile : null}
+                  onPickFiles={(files) => {
+                    const f = files[0] || null;
+                    setPoseFile(f);
+                    if (f && f.name.toLowerCase().endsWith('.pdbqt')) setPoseKind('docking');
+                  }}
+                  onClearUploaded={() => setPoseFile(null)}
+                  onDismissBundled={() => setPoseBundledActive(false)}
+                  onRestoreBundled={() => setPoseBundledActive(true)}
+                  canRestoreBundled={isBundled && !poseBundledActive}
+                />
+
+                <FileSlotRow
+                  label="Reference ligand (chemistry authority)"
+                  meta=".sdf, .sd, .mol, .mol2 (-l) · or supply SMILES below"
+                  required={!refSmiles.trim()}
+                  accept=".sdf,.sd,.mol,.mol2"
+                  uploadedFiles={refFile ? [refFile] : []}
+                  bundledLabel={isBundled && refBundledActive && !refSmiles.trim() ? activePreset.refFile : null}
+                  onPickFiles={(files) => setRefFile(files[0] || null)}
+                  onClearUploaded={() => setRefFile(null)}
+                  onDismissBundled={() => setRefBundledActive(false)}
+                  onRestoreBundled={() => setRefBundledActive(true)}
+                  canRestoreBundled={isBundled && !refBundledActive && !refSmiles.trim()}
+                />
+
+                <div className="py-2.5 text-xs" style={{ borderBottom: '1px solid var(--rule)' }}>
                   <label className="block">
                     <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Coordinate authority (pose file, max 4 MB)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".pdbqt,.pdb,.sdf,.sd,.mol,.mol2,.dlg"
-                      onChange={(e) => setPoseFile(e.target.files?.[0] || null)}
-                      className="d2m-input w-full"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Chemistry authority (reference <code className="d2m-mono">.sdf / .mol2</code>)
-                    </span>
-                    <input
-                      type="file"
-                      accept=".sdf,.sd,.mol,.mol2"
-                      onChange={(e) => setRefFile(e.target.files?.[0] || null)}
-                      className="d2m-input w-full"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
-                      Or paste reference isomeric SMILES
+                      Or paste reference isomeric SMILES (<code className="d2m-mono">--reference-smiles</code>)
                     </span>
                     <input
                       type="text"
-                      placeholder="e.g. COc1cc2c(cc1OC)C(=O)[C@@H](CC1CCN(Cc3ccccc3)CC1)C2"
+                      placeholder="Optional — overrides bundled/file reference when filled"
                       value={refSmiles}
                       onChange={(e) => setRefSmiles(e.target.value)}
                       className="d2m-input d2m-mono w-full"
                     />
                   </label>
                 </div>
-              )}
+              </div>
+            </section>
 
+            {/* Step 2 · Configure */}
+            <section aria-label="Step 2 Configure" className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  2 · Configure
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  {poseKind === 'complex' ? 'Complex extraction' : 'Multi-pose selection'}
+                </span>
+              </div>
+              <div className="pt-2.5 text-xs" style={{ borderTop: '1px solid var(--rule-strong)' }}>
+                {poseKind === 'docking' ? (
+                  <label className="block">
+                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
+                      Pose index (1-based)
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={poseIndex}
+                      onChange={(e) => setPoseIndex(Number(e.target.value) || 1)}
+                      className="d2m-input d2m-mono w-full"
+                    />
+                  </label>
+                ) : (
+                  <label className="block">
+                    <span className="mb-1 block font-medium" style={{ color: 'var(--ink-2)' }}>
+                      Optional <code className="d2m-mono">ligand_resname</code> (only if cofactors make detection ambiguous)
+                    </span>
+                    <input
+                      type="text"
+                      placeholder="Auto-detect (leave blank)"
+                      value={ligandResname}
+                      onChange={(e) => setLigandResname(e.target.value)}
+                      className="d2m-input d2m-mono w-full"
+                    />
+                  </label>
+                )}
+              </div>
+            </section>
+
+            {/* Step 3 · Run */}
+            <section aria-label="Step 3 Run" className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <h2 className="d2m-serif m-0 text-[1.1rem]" style={{ color: 'var(--ink)' }}>
+                  3 · Run
+                </h2>
+                <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                  dock2md reconstruct-ligand
+                </span>
+              </div>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void handleRun()}
-                className="d2m-btn-primary mt-4 inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm"
+                className="d2m-btn-primary inline-flex w-full items-center justify-center gap-2 px-4 py-2 text-sm"
               >
                 {loading && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loading ? 'Running reconstruct-ligand…' : 'Run ligand reconstruction'}
               </button>
-            </div>
+            </section>
           </div>
 
           {networkError && (
@@ -377,6 +509,7 @@ export default function ReconstructPlayground() {
             sdfData={result?.ok ? result.reconstructed_sdf : null}
             chiralCenters={result?.ligand_stats?.chiral_centers || []}
             height={470}
+            resizableHeight
             title="Reconstructed 3D Ligand (Explicit Hydrogens & Chiral Centres)"
           />
           <CliCommandBox command={result?.cli_command} stdout={result?.stdout} stderr={result?.stderr} />

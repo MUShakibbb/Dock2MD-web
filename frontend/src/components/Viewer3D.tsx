@@ -196,7 +196,7 @@ export default function Viewer3D({
 
         if (mode === 'ligand' && sdfData) {
           viewer.addModel(sdfData, 'sdf', { keepH: true });
-          const baseSel = showHydrogens ? {} : { elem: 'H', invert: true };
+          const baseSel = showHydrogens ? {} : { not: { elem: 'H' } };
           viewer.setStyle({}, {});
           viewer.setStyle(baseSel, {
             stick: { radius: 0.16, colorscheme: 'Jmol' },
@@ -266,7 +266,7 @@ export default function Viewer3D({
             hetflag: false,
             byres: true,
             within: { distance: 5.0, sel: { hetflag: true } },
-            ...(showHydrogens ? {} : { elem: 'H', invert: true }),
+            ...(showHydrogens ? {} : { not: { elem: 'H' } }),
           };
           if (mode === 'complex' || showAllPocket || activeCoords.length === 0) {
             viewer.addStyle(pocketSel, {
@@ -306,7 +306,7 @@ export default function Viewer3D({
               hetflag: false,
               resi,
               ...(chain ? { chain } : {}),
-              ...(showHydrogens ? {} : { elem: 'H', invert: true }),
+              ...(showHydrogens ? {} : { not: { elem: 'H' } }),
             };
             viewer.addStyle(sel, interactingStickStyle);
           }
@@ -316,7 +316,7 @@ export default function Viewer3D({
             darkCanvas ? '#22D3EE' : '#0E7490',
             darkCanvas ? '#E2E8F0' : '#94A3B8'
           );
-          const ligSel = showHydrogens ? { hetflag: true } : { hetflag: true, elem: 'H', invert: true };
+          const ligSel = showHydrogens ? { hetflag: true } : { hetflag: true, not: { elem: 'H' } };
           viewer.setStyle({ hetflag: true }, {});
           viewer.setStyle(ligSel, {
             stick: {
