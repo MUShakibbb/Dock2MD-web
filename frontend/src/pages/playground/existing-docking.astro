@@ -5,19 +5,15 @@ import ExistingDockingPlayground from '../../components/ExistingDockingPlaygroun
 
 <StarlightPage
   frontmatter={{
-    title: '3. Existing-Docking Analysis + Live PLIP 3.0.0',
-    description: 'Configure full workflow_existing_docking.yaml ranking and requirements visually or in YAML, upload multi-file or ZIP batches up to 150 poses, run real PLIP 3.0.0 asynchronously, and inspect 3D contacts.',
+    title: 'Interactions & Ranking',
+    description: 'Start from docking poses, pre-built complexes, or a finished interactions.csv — run PLIP 3.0.0 contact profiling, active-site rules, and multi-metric ranking.',
     template: 'splash',
   }}
 >
   <div class="d2m-playground-shell not-content">
-    <p class="mb-4 max-w-[72ch] text-sm leading-relaxed" style="color: var(--ink-2);">
-      Build and lint <code>workflow_existing_docking.yaml</code> visually or in raw YAML — with full support for
-      <strong>selection</strong>, <strong>binding/complex requirements (AND/OR &amp; penalize)</strong>, and
-      <strong>all 4 ranking strategies + canonical metrics</strong> (including geometry grading, pocket coverage,
-      reference poses, and curated <code>profile_csv</code>). Upload multi-file or <code>.zip</code> batches
-      (<strong>up to 150 poses</strong> via async background jobs) for live <strong>PLIP 3.0.0 + Open Babel 3.1.1</strong>
-      analysis, on-demand 3D contact exploration, and 1-click <code>.zip</code> bundle download.
+    <p class="mb-5 max-w-[74ch] text-sm leading-relaxed" style="color: var(--ink-2);">
+      Start from docking poses, pre-built complexes, or a finished <code class="d2m-mono text-xs">interactions.csv</code> —
+      run PLIP 3.0.0 contact profiling, active-site rules, and multi-metric ranking.
     </p>
     <ExistingDockingPlayground client:only="react" />
   </div>

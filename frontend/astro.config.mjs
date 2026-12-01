@@ -147,7 +147,7 @@ export default defineConfig({
             { label: 'Playground Hub', link: '/playground/' },
             { label: '1. Ligand Reconstruction', link: '/playground/reconstruct/' },
             { label: '2. Complex Generation', link: '/playground/complex/' },
-            { label: '3. Existing-Docking + Live PLIP', link: '/playground/existing-docking/' },
+            { label: '3. Interactions & Ranking', link: '/playground/existing-docking/' },
           ],
         },
         {

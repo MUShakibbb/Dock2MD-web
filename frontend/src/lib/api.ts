@@ -110,6 +110,10 @@ export function postValidateConfig(
   return fetchJson<ValidateConfigResponse>('/api/validate-config', { method: 'POST', body: fd }, 30_000);
 }
 
+export function postValidateConfigFormData(formData: FormData): Promise<ValidateConfigResponse> {
+  return fetchJson<ValidateConfigResponse>('/api/validate-config', { method: 'POST', body: formData }, 35_000);
+}
+
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

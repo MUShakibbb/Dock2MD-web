@@ -148,6 +148,11 @@ class JobStore:
             target = (comp_dir / safe_name).resolve()
             if target.parent == comp_dir and target.exists():
                 return target.read_text(encoding="utf-8", errors="replace")
+            if rel_dir == Path("complexes_in"):
+                for cand in sorted(comp_dir.rglob(safe_name)):
+                    resolved = cand.resolve()
+                    if resolved.is_relative_to(comp_dir) and resolved.is_file():
+                        return resolved.read_text(encoding="utf-8", errors="replace")
         return None
 
     def build_results_zip(self, job_id: str) -> bytes | None:

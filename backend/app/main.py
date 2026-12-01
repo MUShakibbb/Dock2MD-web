@@ -303,34 +303,56 @@ async def _prepare_existing_docking_kwargs(
     if sample_id and sample_id in EXISTING_DOCKING_SAMPLES:
         spec = EXISTING_DOCKING_SAMPLES[sample_id]
         mode = spec["mode"]
-        if not yaml_text.strip():
+        yaml_provided = bool(yaml_text.strip())
+        if not yaml_provided:
             yaml_text = spec["yaml_template"]
         if mode == "docking":
+            used_sample_dock = False
             if receptor_bytes is None:
                 receptor_filename = spec["receptor_file"]
                 receptor_bytes = sample_path(receptor_filename).read_bytes()
             if not all_dock:
                 all_dock = [("donepezil.pdbqt", sample_path(spec["docking_file"]).read_bytes())]
-            if not all_lig and spec.get("reference_file"):
+                used_sample_dock = True
+            wants_sample_lig = not yaml_provided or any(
+                line.lstrip().startswith("ligand_dir:") for line in yaml_text.splitlines()
+            )
+            if not all_lig and used_sample_dock and wants_sample_lig and spec.get("reference_file"):
                 stem = os.path.splitext(all_dock[0][0])[0]
                 all_lig = [(f"{stem}.sdf", sample_path(spec["reference_file"]).read_bytes())]
-            elif len(all_dock) == 1 and len(all_lig) == 1 and not all_dock[0][0].lower().endswith(".zip") and not all_lig[0][0].lower().endswith(".zip"):
+            elif (
+                len(all_dock) == 1
+                and len(all_lig) == 1
+                and not all_dock[0][0].lower().endswith(".zip")
+                and not all_lig[0][0].lower().endswith(".zip")
+            ):
                 # Convenience stem-pairing when a single docking file + single reference ligand are uploaded
                 stem = os.path.splitext(all_dock[0][0])[0]
                 ext = os.path.splitext(all_lig[0][0])[1] or ".sdf"
                 all_lig = [(f"{stem}{ext}", all_lig[0][1])]
-        else:
+        elif mode == "complexes":
+            if not all_comp:
+                comp_file = spec["complex_file"]
+                all_comp = [(comp_file, sample_path(comp_file).read_bytes())]
+        elif mode == "interactions_csv":
+            used_sample_icsv = False
             if interactions_csv_bytes is None:
                 interactions_csv_bytes = sample_path(spec["interactions_csv"]).read_bytes()
+                used_sample_icsv = True
             if summary_csv_bytes is None:
                 summary_csv_bytes = sample_path(spec["summary_csv"]).read_bytes()
-            if coordinates_csv_bytes is None and spec.get("coordinates_csv"):
+            if coordinates_csv_bytes is None and used_sample_icsv and spec.get("coordinates_csv"):
                 coordinates_csv_bytes = sample_path(spec["coordinates_csv"]).read_bytes()
-            if receptor_bytes is None and spec.get("receptor_file"):
+            wants_sample_rec = not yaml_provided or any(
+                line.lstrip().startswith("receptor:") for line in yaml_text.splitlines()
+            )
+            if receptor_bytes is None and wants_sample_rec and spec.get("receptor_file"):
                 receptor_filename = spec["receptor_file"]
                 receptor_bytes = sample_path(receptor_filename).read_bytes()
             if profile_csv_bytes is None and spec.get("profile_csv_text"):
                 profile_csv_bytes = str(spec["profile_csv_text"]).encode("utf-8")
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported sample mode '{mode}'.")
     else:
         if not yaml_text.strip():
             raise HTTPException(status_code=400, detail="Provide workflow YAML text or choose a sample_id.")
@@ -340,19 +362,29 @@ async def _prepare_existing_docking_kwargs(
                     status_code=400,
                     detail="Upload both a receptor PDB/PDBQT and at least one docking file (or ZIP) for docking mode.",
                 )
-            if len(all_dock) == 1 and len(all_lig) == 1 and not all_dock[0][0].lower().endswith(".zip") and not all_lig[0][0].lower().endswith(".zip"):
+            if (
+                len(all_dock) == 1
+                and len(all_lig) == 1
+                and not all_dock[0][0].lower().endswith(".zip")
+                and not all_lig[0][0].lower().endswith(".zip")
+            ):
                 stem = os.path.splitext(all_dock[0][0])[0]
                 ext = os.path.splitext(all_lig[0][0])[1] or ".sdf"
                 all_lig = [(f"{stem}{ext}", all_lig[0][1])]
         elif mode == "complexes":
             if not all_comp:
                 raise HTTPException(status_code=400, detail="Upload at least one complex PDB (or ZIP) for complexes mode.")
-        else:
+        elif mode == "interactions_csv":
             if interactions_csv_bytes is None or summary_csv_bytes is None:
                 raise HTTPException(
                     status_code=400,
                     detail="Upload both interactions.csv and interactions.summary.csv for interactions_csv mode.",
                 )
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid mode '{mode}'. Expected 'docking', 'complexes', or 'interactions_csv'.",
+            )
 
     return {
         "yaml_text": yaml_text,
@@ -365,7 +397,7 @@ async def _prepare_existing_docking_kwargs(
         "interactions_csv_bytes": interactions_csv_bytes,
         "summary_csv_bytes": summary_csv_bytes,
         "coordinates_csv_bytes": coordinates_csv_bytes,
-        "scores_input_bytes": scores_upload[1] if scores_upload else None,
+        "scores_input_bytes": scores_upload[1] if (scores_upload and mode == "docking") else None,
         "reference_pose_bytes": ref_pose_upload[1] if ref_pose_upload else None,
         "reference_pose_filename": ref_pose_upload[0] if ref_pose_upload else None,
         "reference_ligand_bytes": ref_lig_upload[1] if ref_lig_upload else None,
@@ -525,14 +557,93 @@ async def api_download_job_zip(job_id: str) -> Response:
 async def api_validate_config(
     yaml_text: str = Form(...),
     kind: str = Form(default="interactions"),
+    mode: str | None = Form(default=None),
+    sample_id: str | None = Form(default=None),
     profile_csv_text: str | None = Form(default=None),
+    receptor: UploadFile | None = File(default=None),
+    receptor_file: UploadFile | None = File(default=None),
+    docking_files: list[UploadFile] | None = File(default=None),
+    ligand_files: list[UploadFile] | None = File(default=None),
+    complex_files: list[UploadFile] | None = File(default=None),
+    interactions_csv: UploadFile | None = File(default=None),
+    interactions_csv_file: UploadFile | None = File(default=None),
+    summary_csv: UploadFile | None = File(default=None),
+    summary_csv_file: UploadFile | None = File(default=None),
+    coordinates_csv: UploadFile | None = File(default=None),
+    coordinates_csv_file: UploadFile | None = File(default=None),
+    scores_input: UploadFile | None = File(default=None),
+    scores_input_file: UploadFile | None = File(default=None),
+    reference_pose: UploadFile | None = File(default=None),
+    reference_pose_file: UploadFile | None = File(default=None),
+    reference_ligand: UploadFile | None = File(default=None),
+    reference_ligand_file: UploadFile | None = File(default=None),
+    profile_csv: UploadFile | None = File(default=None),
+    profile_csv_file: UploadFile | None = File(default=None),
 ) -> dict[str, Any]:
-    prof_bytes = profile_csv_text.encode("utf-8") if profile_csv_text and profile_csv_text.strip() else None
+    rec_up = await _read_upload(receptor or receptor_file, "receptor file", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    dock_ups = await _read_upload_list(docking_files, "docking files")
+    lig_ups = await _read_upload_list(ligand_files, "ligand files")
+    comp_ups = await _read_upload_list(complex_files, "complex PDB files")
+    icsv_up = await _read_upload(interactions_csv or interactions_csv_file, "interactions.csv", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    scsv_up = await _read_upload(summary_csv or summary_csv_file, "interactions.summary.csv", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    ccsv_up = await _read_upload(coordinates_csv or coordinates_csv_file, "interactions.coordinates.csv", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    scores_up = await _read_upload(scores_input or scores_input_file, "scores_input CSV", max_bytes=MAX_UPLOAD_BYTES)
+    ref_pose_up = await _read_upload(reference_pose or reference_pose_file, "reference pose", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    ref_lig_up = await _read_upload(reference_ligand or reference_ligand_file, "reference ligand", max_bytes=MAX_UPLOAD_BYTES)
+    prof_up = await _read_upload(profile_csv or profile_csv_file, "interaction_profile.csv", max_bytes=MAX_UPLOAD_BYTES)
+
+    prof_bytes = (
+        prof_up[1]
+        if prof_up
+        else (profile_csv_text.encode("utf-8") if profile_csv_text and profile_csv_text.strip() else None)
+    )
+
+    rec_bytes = rec_up[1] if rec_up else None
+    rec_name = rec_up[0] if rec_up else None
+    icsv_bytes = icsv_up[1] if icsv_up else None
+    scsv_bytes = scsv_up[1] if scsv_up else None
+    ccsv_bytes = ccsv_up[1] if ccsv_up else None
+
+    if sample_id and sample_id in EXISTING_DOCKING_SAMPLES:
+        spec = EXISTING_DOCKING_SAMPLES[sample_id]
+        if rec_bytes is None and spec.get("receptor_file"):
+            rec_name = spec["receptor_file"]
+            rec_bytes = sample_path(rec_name).read_bytes()
+        if not dock_ups and spec.get("docking_file"):
+            dock_ups = [("donepezil.pdbqt", sample_path(spec["docking_file"]).read_bytes())]
+        if not lig_ups and spec.get("reference_file"):
+            lig_ups = [("donepezil.sdf", sample_path(spec["reference_file"]).read_bytes())]
+        if not comp_ups and spec.get("complex_file"):
+            comp_ups = [(spec["complex_file"], sample_path(spec["complex_file"]).read_bytes())]
+        if icsv_bytes is None and spec.get("interactions_csv"):
+            icsv_bytes = sample_path(spec["interactions_csv"]).read_bytes()
+        if scsv_bytes is None and spec.get("summary_csv"):
+            scsv_bytes = sample_path(spec["summary_csv"]).read_bytes()
+        if ccsv_bytes is None and spec.get("coordinates_csv"):
+            ccsv_bytes = sample_path(spec["coordinates_csv"]).read_bytes()
+        if prof_bytes is None and spec.get("profile_csv_text"):
+            prof_bytes = str(spec["profile_csv_text"]).encode("utf-8")
+
     async with _COMPUTE_SEMAPHORE:
         result = await asyncio.to_thread(
             run_validate_config,
             yaml_text=yaml_text,
             kind=kind,
+            mode=mode,
+            sample_id=sample_id,
+            receptor_bytes=rec_bytes,
+            receptor_filename=rec_name,
+            docking_files=dock_ups or None,
+            ligand_files=lig_ups or None,
+            complex_files=comp_ups or None,
+            interactions_csv_bytes=icsv_bytes,
+            summary_csv_bytes=scsv_bytes,
+            coordinates_csv_bytes=ccsv_bytes,
+            scores_input_bytes=scores_up[1] if scores_up else None,
+            reference_pose_bytes=ref_pose_up[1] if ref_pose_up else None,
+            reference_pose_filename=ref_pose_up[0] if ref_pose_up else None,
+            reference_ligand_bytes=ref_lig_up[1] if ref_lig_up else None,
+            reference_ligand_filename=ref_lig_up[0] if ref_lig_up else None,
             profile_csv_bytes=prof_bytes,
         )
     return result

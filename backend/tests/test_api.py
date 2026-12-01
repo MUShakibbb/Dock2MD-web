@@ -15,8 +15,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.dock2md_runner import (
+    ALLOWED_DOCKING_EXTENSIONS,
     _sanitize_existing_docking_yaml,
     execute_existing_docking_in_dir,
+    expand_uploaded_files,
     probe_runtime_versions,
     run_build_complex,
     run_existing_docking,
@@ -530,3 +532,199 @@ def test_async_job_http_endpoints_when_fastapi_available():
         assert status_payload["result"]["ok"] is True
         z_resp = client.get(f"/api/jobs/{job_id}/download.zip")
         assert z_resp.status_code == 200
+
+
+def test_bundled_complexes_sample_and_honest_ranking_refusal():
+    assert "ache_4ey7_docking" in EXISTING_DOCKING_SAMPLES
+    assert "ache_complex_pdb" in EXISTING_DOCKING_SAMPLES
+    assert "ache_interactions_csv" in EXISTING_DOCKING_SAMPLES
+
+    comp_spec = EXISTING_DOCKING_SAMPLES["ache_complex_pdb"]
+    assert comp_spec["mode"] == "complexes"
+    res_ok = run_existing_docking(
+        yaml_text=comp_spec["yaml_template"],
+        mode="complexes",
+        complex_files=[(comp_spec["complex_file"], sample_path(comp_spec["complex_file"]).read_bytes())],
+    )
+    assert res_ok["ok"] is True, res_ok.get("error") or res_ok.get("stderr")
+    assert len(res_ok["interactions"]) >= 5
+    assert res_ok["complex_keys"] == ["ache_complex"]
+    assert "scores_input" not in (res_ok.get("sanitized_yaml") or "")
+
+    # Explicit enabled ranking: with complexes: must be refused by real Dock2MD, NOT silently stripped
+    ranking_in_complexes_yaml = """complexes:
+  enabled: true
+  path: complexes_in/
+ranking:
+  enabled: true
+  strategy: single
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+    res_refused = run_existing_docking(
+        yaml_text=ranking_in_complexes_yaml,
+        mode="complexes",
+        complex_files=[(comp_spec["complex_file"], sample_path(comp_spec["complex_file"]).read_bytes())],
+    )
+    assert res_refused["ok"] is False
+    assert "ranking" in (res_refused["error"] or "").lower()
+    assert "complexes" in (res_refused["error"] or "").lower()
+
+
+def test_validate_config_with_custom_uploaded_receptor():
+    t4l_rec = sample_path("t4l_receptor.pdb").read_bytes()
+
+    # T4L has A:PHE4 (and A:GLU5), NOT AChE's A:PHE295
+    t4l_valid_yaml = """receptor: receptor.pdb
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+binding_requirements:
+  enabled: true
+  mode: filter
+  essential_residues:
+    - residue: A:PHE4
+      interaction: hydrophobic
+ranking:
+  enabled: true
+  strategy: single
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+    r_ok = run_validate_config(
+        yaml_text=t4l_valid_yaml,
+        kind="interactions",
+        receptor_bytes=t4l_rec,
+        receptor_filename="t4l_receptor.pdb",
+    )
+    assert r_ok["ok"] is True, r_ok.get("error") or r_ok.get("stderr")
+
+    # AChE residue A:PHE295 must fail against the uploaded T4L receptor (proving no AChE stub override!)
+    ache_res_yaml = t4l_valid_yaml.replace("residue: A:PHE4", "residue: A:PHE295")
+    r_fail = run_validate_config(
+        yaml_text=ache_res_yaml,
+        kind="interactions",
+        receptor_bytes=t4l_rec,
+        receptor_filename="t4l_receptor.pdb",
+    )
+    assert r_fail["ok"] is False
+    assert "295" in (r_fail["error"] or "")
+
+
+def test_zip_relative_paths_traversal_collision_and_mae_acceptance():
+    assert ".mae" in ALLOWED_DOCKING_EXTENSIONS
+    assert ".maegz" in ALLOWED_DOCKING_EXTENSIONS
+
+    # 1. Preserves sanitized relative paths and accepts .mae
+    good_zip = _make_zip_bytes(
+        {
+            "run1/sub_a/ligand_a.mae": b"mae-data-a",
+            "run1/sub_b/ligand_a.mae": b"mae-data-b",
+        }
+    )
+    expanded = expand_uploaded_files(
+        [("glide_batch.zip", good_zip)],
+        allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+    )
+    assert [p for p, _ in expanded] == ["run1/sub_a/ligand_a.mae", "run1/sub_b/ligand_a.mae"]
+
+    # 2. Loudly refuses duplicate path collisions
+    dup_zip_a = _make_zip_bytes({"batch/cmpd.pdbqt": b"a"})
+    dup_zip_b = _make_zip_bytes({"batch/cmpd.pdbqt": b"b"})
+    with pytest.raises(ValueError, match="Duplicate file collision"):
+        expand_uploaded_files(
+            [("a.zip", dup_zip_a), ("b.zip", dup_zip_b)],
+            allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+        )
+
+    # 3. Loudly refuses path traversal (..) and absolute paths
+    traversal_zip = _make_zip_bytes({"../../etc/evil.pdbqt": b"bad"})
+    with pytest.raises(ValueError, match="Path traversal"):
+        expand_uploaded_files(
+            [("evil.zip", traversal_zip)],
+            allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+        )
+
+    abs_zip = _make_zip_bytes({"/etc/evil.pdbqt": b"bad"})
+    with pytest.raises(ValueError, match="Absolute path"):
+        expand_uploaded_files(
+            [("abs.zip", abs_zip)],
+            allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+        )
+
+
+def test_scores_input_omitted_outside_docking_mode():
+    icsv_yaml = EXISTING_DOCKING_SAMPLES["ache_interactions_csv"]["yaml_template"]
+    data, sanitized = _sanitize_existing_docking_yaml(
+        icsv_yaml,
+        mode="interactions_csv",
+        receptor_rel="receptor.pdb",
+        docking_dir_rel=None,
+        docking_file_count=0,
+        ligand_dir_rel=None,
+        complexes_dir_rel=None,
+        interactions_csv_rel="prior_run/interactions.csv",
+        scores_input_rel="scores_input.csv",
+        reference_pose_rel=None,
+        reference_ligand_rel=None,
+        profile_csv_rel=None,
+    )
+    assert "scores_input" not in data
+    assert "scores_input" not in sanitized
+
+
+def test_http_complexes_sample_and_validate_with_upload():
+    fastapi_testclient = pytest.importorskip("fastapi.testclient")
+    pytest.importorskip("httpx")
+    from app.main import app
+
+    with fastapi_testclient.TestClient(app) as client:
+        # 1. Bundled complexes sample via HTTP
+        resp = client.post(
+            "/api/existing-docking",
+            data={"sample_id": "ache_complex_pdb", "mode": "complexes"},
+        )
+        assert resp.status_code == 200, resp.text
+        payload = resp.json()
+        assert payload["ok"] is True, payload.get("error")
+        assert payload["mode"] == "complexes"
+        assert len(payload["interactions"]) >= 5
+
+        # 2. /api/validate-config with custom uploaded receptor
+        t4l_rec = sample_path("t4l_receptor.pdb").read_bytes()
+        yaml_body = """receptor: receptor.pdb
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+binding_requirements:
+  enabled: true
+  mode: filter
+  essential_residues:
+    - residue: A:PHE295
+      interaction: hydrogen_bond
+ranking:
+  enabled: true
+  strategy: single
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+        v_resp = client.post(
+            "/api/validate-config",
+            data={"yaml_text": yaml_body, "kind": "interactions", "mode": "interactions_csv"},
+            files={"receptor": ("t4l_receptor.pdb", t4l_rec, "chemical/x-pdb")},
+        )
+        assert v_resp.status_code == 200, v_resp.text
+        assert v_resp.json()["ok"] is False
+        assert "295" in (v_resp.json().get("error") or "")

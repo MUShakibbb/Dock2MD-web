@@ -111,6 +111,136 @@ A,TYR341,hydrophobic,,,Peripheral anionic site aromatic gorge contact
 
 
 EXISTING_DOCKING_SAMPLES: dict[str, dict[str, Any]] = {
+    "ache_4ey7_docking": {
+        "id": "ache_4ey7_docking",
+        "title": "AChE (4EY7) + Donepezil Vina Poses 1–3",
+        "badge": "Docking Poses · Live PLIP",
+        "mode": "docking",
+        "description": (
+            "Bundled AChE (4EY7) receptor, AutoDock Vina poses 1–3 (.pdbqt), and (R)-Donepezil "
+            "reference SDF. Reconstructs complexes, runs PLIP 3.0.0, exports 3D contacts, and ranks candidates."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_file": "ache_donepezil_docking.pdbqt",
+        "reference_file": "ache_donepezil_ref.sdf",
+        "bundled_files": {
+            "receptor": "ache_receptor.pdb",
+            "docking": "donepezil.pdbqt",
+            "ligands": "donepezil.sdf",
+        },
+        "engine": "vina",
+        "pose": "1-3",
+        "yaml_template": """docking:
+  enabled: true
+  receptor: receptor.pdb
+  path: docking/
+  ligand_dir: ligands/
+
+engine: vina
+pose: 1-3
+
+complex_generation:
+  include_hetatm: false
+  validate: true
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.60
+    hydrogen_bonds:
+      weight: 0.40
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  keep_complexes: output/complexes
+  run_manifest: output/run_manifest.json
+""",
+    },
+    "ache_complex_pdb": {
+        "id": "ache_complex_pdb",
+        "title": "AChE (4EY7)–Donepezil Pre-built Complex PDB",
+        "badge": "Pre-built Complex · Direct PLIP",
+        "mode": "complexes",
+        "description": (
+            "Pre-built AChE–Donepezil complex PDB. Skips complex reconstruction and runs PLIP 3.0.0 "
+            "directly to produce interactions.csv, summary, and 3D contact coordinates (no ranking: "
+            "pre-built complex PDBs carry no docking score)."
+        ),
+        "complex_file": "ache_complex.pdb",
+        "bundled_files": {
+            "complexes": "ache_complex.pdb",
+        },
+        "yaml_template": """complexes:
+  enabled: true
+  path: complexes_in/
+
+output:
+  interactions_csv: output/interactions.csv
+  run_manifest: output/run_manifest.json
+""",
+    },
+    "ache_interactions_csv": {
+        "id": "ache_interactions_csv",
+        "title": "3-Compound AChE Interactions Dataset",
+        "badge": "Interactions CSV · Instant Rank",
+        "mode": "interactions_csv",
+        "description": (
+            "Finished Dock2MD interactions.csv + interactions.summary.csv + coordinates sidecar "
+            "with AChE receptor PDB. Skips reconstruction and PLIP to test active-site rules and "
+            "multi-metric ranking in under a second."
+        ),
+        "interactions_csv": "sample_interactions.csv",
+        "summary_csv": "sample_interactions.summary.csv",
+        "coordinates_csv": "sample_interactions.coordinates.csv",
+        "receptor_file": "ache_receptor.pdb",
+        "profile_csv_text": DEFAULT_PROFILE_CSV,
+        "bundled_files": {
+            "interactions_csv": "sample_interactions.csv",
+            "summary_csv": "sample_interactions.summary.csv",
+            "coordinates_csv": "sample_interactions.coordinates.csv",
+            "receptor": "ache_receptor.pdb",
+        },
+        "yaml_template": """receptor: receptor.pdb
+
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+binding_requirements:
+  enabled: true
+  mode: filter
+  essential_residues:
+    - residue: A:PHE295
+      interaction: hydrogen_bond
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.50
+    hydrogen_bonds:
+      weight: 0.30
+    important_residue_coverage:
+      enabled: true
+      weight: 0.20
+      residues:
+        - A:PHE295
+        - A:TRP86
+        - A:TYR341
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  run_manifest: output/run_manifest.json
+""",
+    },
+    # Legacy aliases preserved for backward compatibility with existing clients & tests
     "ache_donepezil_live_plip": {
         "id": "ache_donepezil_live_plip",
         "title": "AChE (4EY7) + Donepezil Vina Poses 1–3 (Live PLIP 3.0.0)",

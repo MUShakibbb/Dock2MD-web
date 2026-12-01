@@ -20,7 +20,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 import yaml
@@ -32,8 +32,22 @@ MAX_LIVE_POSES = int(os.environ.get("MAX_LIVE_POSES", "150"))
 MAX_ZIP_EXTRACT_BYTES = 45 * 1024 * 1024
 MAX_BATCH_FILES = 150
 
+ALLOWED_DOCKING_EXTENSIONS: tuple[str, ...] = (
+    ".pdbqt",
+    ".sdf",
+    ".sd",
+    ".dlg",
+    ".mol2",
+    ".mae",
+    ".maegz",
+    ".pdb",
+)
+ALLOWED_LIGAND_EXTENSIONS: tuple[str, ...] = (".sdf", ".sd", ".mol", ".mol2")
+ALLOWED_COMPLEX_EXTENSIONS: tuple[str, ...] = (".pdb",)
+
 _OUTCOME_RE = re.compile(r"DOCK2MD_OUTCOME:\s*(\S+)(.*)")
 _SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _POSE_DONE_RE = re.compile(r"interaction\(s\)\s+recorded", re.IGNORECASE)
 
 
@@ -41,6 +55,48 @@ def _safe_filename(name: str, fallback: str) -> str:
     base = Path(name or fallback).name
     cleaned = _SAFE_STEM_RE.sub("_", base).strip("._")
     return cleaned or fallback
+
+
+def _sanitize_relative_path(raw_path: str, fallback_ext: str) -> str:
+    """Validate and sanitize a relative path from an upload or ZIP archive.
+
+    Preserves subdirectory hierarchy while rejecting absolute paths and `..`
+    traversal attempts loudly.
+    """
+    normalized = (raw_path or "").replace("\\", "/").strip()
+    if not normalized:
+        raise ValueError("Empty path in uploaded archive.")
+    if normalized.startswith("/") or _WINDOWS_DRIVE_RE.match(normalized):
+        raise ValueError(f"Absolute path is forbidden in archive entry: '{raw_path}'.")
+
+    raw_parts = [p for p in normalized.split("/") if p not in ("", ".")]
+    if not raw_parts:
+        raise ValueError(f"Invalid empty path in archive entry: '{raw_path}'.")
+    if any(p == ".." for p in raw_parts):
+        raise ValueError(f"Path traversal ('..') is forbidden in archive entry: '{raw_path}'.")
+
+    safe_parts: list[str] = []
+    for idx, part in enumerate(raw_parts):
+        is_last = idx == len(raw_parts) - 1
+        cleaned = _SAFE_STEM_RE.sub("_", part).strip("._")
+        if not cleaned:
+            if is_last:
+                cleaned = f"item{fallback_ext}"
+            else:
+                raise ValueError(f"Invalid directory segment '{part}' in archive entry '{raw_path}'.")
+        safe_parts.append(cleaned)
+
+    return PurePosixPath(*safe_parts).as_posix()
+
+
+def _write_relative_file(base_dir: Path, rel_path: str, data: bytes) -> Path:
+    base_resolved = base_dir.resolve()
+    dest = (base_resolved / Path(*PurePosixPath(rel_path).parts)).resolve()
+    if not dest.is_relative_to(base_resolved):
+        raise ValueError(f"Refused to write path outside workspace: '{rel_path}'.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return dest
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -53,9 +109,25 @@ def expand_uploaded_files(
     allowed_exts: tuple[str, ...],
     max_files: int = MAX_BATCH_FILES,
 ) -> list[tuple[str, bytes]]:
-    """Expand raw uploads and `.zip` archives safely (blocking zip-slip & huge bombs)."""
+    """Expand raw uploads and `.zip` archives safely.
+
+    Preserves sanitized relative paths inside ZIP archives, blocks absolute
+    paths and `..` traversal, enforces size limits, and loudly refuses
+    duplicate file path collisions instead of silently overwriting.
+    """
     out: list[tuple[str, bytes]] = []
+    seen_paths: set[str] = set()
     total_extracted = 0
+
+    def _record(rel_path: str, data: bytes) -> None:
+        key = rel_path.lower()
+        if key in seen_paths:
+            raise ValueError(
+                f"Duplicate file collision in upload/archive: '{rel_path}'. "
+                "Rename or remove duplicate entries before uploading."
+            )
+        seen_paths.add(key)
+        out.append((rel_path, data))
 
     for fname, fbytes in items:
         low = (fname or "").lower()
@@ -69,22 +141,30 @@ def expand_uploaded_files(
                     if info.is_dir():
                         continue
                     member = info.filename
-                    if member.startswith("__MACOSX/") or "/__MACOSX/" in member or Path(member).name.startswith("."):
+                    norm_member = member.replace("\\", "/")
+                    if (
+                        norm_member.startswith("__MACOSX/")
+                        or "/__MACOSX/" in norm_member
+                        or PurePosixPath(norm_member).name.startswith(".")
+                    ):
                         continue
-                    ext = Path(member).suffix.lower()
+                    # Validate traversal / absolute paths before extension filtering so zip-slip is always refused
+                    ext = PurePosixPath(norm_member).suffix.lower()
+                    rel_path = _sanitize_relative_path(member, ext or (allowed_exts[0] if allowed_exts else ".dat"))
                     if allowed_exts and ext not in allowed_exts:
                         continue
                     if info.file_size > 15 * 1024 * 1024 or total_extracted + info.file_size > MAX_ZIP_EXTRACT_BYTES:
                         raise ValueError("ZIP archive uncompressed contents exceed the 45 MB safety limit.")
                     data = zf.read(info)
                     total_extracted += len(data)
-                    out.append((_safe_filename(Path(member).name, f"item{ext}"), data))
+                    _record(rel_path, data)
                     if len(out) >= max_files:
                         return out
         else:
             ext = Path(fname).suffix.lower()
             if not allowed_exts or ext in allowed_exts:
-                out.append((_safe_filename(fname, f"item{allowed_exts[0] if allowed_exts else '.dat'}"), fbytes))
+                safe_name = _safe_filename(fname, f"item{allowed_exts[0] if allowed_exts else '.dat'}")
+                _record(safe_name, fbytes)
                 if len(out) >= max_files:
                     return out
     return out
@@ -595,11 +675,13 @@ def _sanitize_existing_docking_yaml(
             "path": complexes_dir_rel,
             "ligand_resname": prev_resname,
         }
-        if receptor_rel:
+        if receptor_rel and "receptor" in data:
             data["receptor"] = receptor_rel
         data.pop("docking", None)
         data.pop("interactions_csv", None)
-        # Dock2MD forbids any 'ranking' key in complexes mode (even enabled: false)
+        # Keep complexes mode honest: only strip a disabled template `ranking:` block.
+        # If raw YAML explicitly enables `ranking:` with `complexes:`, leave it intact
+        # so Dock2MD's real validator/CLI reports the exact contract refusal.
         if isinstance(data.get("ranking"), dict) and data["ranking"].get("enabled") is False:
             data.pop("ranking", None)
     else:
@@ -612,10 +694,13 @@ def _sanitize_existing_docking_yaml(
         data.pop("docking", None)
         data.pop("complexes", None)
 
-    if scores_input_rel:
-        data["scores_input"] = scores_input_rel
+    if mode == "docking":
+        if scores_input_rel:
+            data["scores_input"] = scores_input_rel
+        else:
+            data["scores_input"] = None
     else:
-        data["scores_input"] = None
+        data.pop("scores_input", None)
 
     # Wire reference_compound.pose / ligand_reference / profile_csv inside ranking.metrics.interaction_similarity
     ranking_blk = data.get("ranking")
@@ -698,13 +783,13 @@ def execute_existing_docking_in_dir(
                 "ok": False,
                 "returncode": 2,
                 "outcome": "invalid_input",
-                "error": "Live PLIP docking mode requires a receptor PDB/PDBQT and at least one docking file (or ZIP).",
+                "error": "Docking poses mode requires a receptor PDB/PDBQT and at least one docking file (or ZIP).",
                 "elapsed_sec": 0.0,
             }
         try:
             expanded_dock = expand_uploaded_files(
                 docking_files,
-                allowed_exts=(".pdbqt", ".sdf", ".sd", ".dlg", ".mol2", ".maegz", ".pdb"),
+                allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
                 max_files=MAX_BATCH_FILES,
             )
         except ValueError as exc:
@@ -714,13 +799,16 @@ def execute_existing_docking_in_dir(
                 "ok": False,
                 "returncode": 2,
                 "outcome": "invalid_input",
-                "error": "No valid docking pose files (.pdbqt, .sdf, .dlg, .mol2) found in upload.",
+                "error": (
+                    "No valid docking pose files "
+                    f"({', '.join(ALLOWED_DOCKING_EXTENSIONS)}) found in upload."
+                ),
                 "elapsed_sec": 0.0,
             }
         dock_dir = td / "docking"
         dock_dir.mkdir(exist_ok=True)
-        for fname, fbytes in expanded_dock:
-            (dock_dir / fname).write_bytes(fbytes)
+        for rel_path, fbytes in expanded_dock:
+            _write_relative_file(dock_dir, rel_path, fbytes)
         docking_dir_rel = "docking"
         dock_count = len(expanded_dock)
 
@@ -728,7 +816,7 @@ def execute_existing_docking_in_dir(
             try:
                 expanded_lig = expand_uploaded_files(
                     ligand_files,
-                    allowed_exts=(".sdf", ".sd", ".mol", ".mol2"),
+                    allowed_exts=ALLOWED_LIGAND_EXTENSIONS,
                     max_files=MAX_BATCH_FILES,
                 )
             except ValueError as exc:
@@ -736,8 +824,8 @@ def execute_existing_docking_in_dir(
             if expanded_lig:
                 lig_dir = td / "ligands"
                 lig_dir.mkdir(exist_ok=True)
-                for fname, fbytes in expanded_lig:
-                    (lig_dir / fname).write_bytes(fbytes)
+                for rel_path, fbytes in expanded_lig:
+                    _write_relative_file(lig_dir, rel_path, fbytes)
                 ligand_dir_rel = "ligands"
     elif mode == "complexes":
         if not complex_files:
@@ -749,14 +837,42 @@ def execute_existing_docking_in_dir(
                 "elapsed_sec": 0.0,
             }
         try:
-            expanded_comp = expand_uploaded_files(complex_files, allowed_exts=(".pdb",), max_files=MAX_BATCH_FILES)
+            expanded_comp = expand_uploaded_files(
+                complex_files,
+                allowed_exts=ALLOWED_COMPLEX_EXTENSIONS,
+                max_files=MAX_BATCH_FILES,
+            )
         except ValueError as exc:
             return {"ok": False, "returncode": 2, "outcome": "invalid_input", "error": str(exc), "elapsed_sec": 0.0}
+        if not expanded_comp:
+            return {
+                "ok": False,
+                "returncode": 2,
+                "outcome": "invalid_input",
+                "error": "No valid complex .pdb files found in upload.",
+                "elapsed_sec": 0.0,
+            }
         comp_in = td / "complexes_in"
         comp_in.mkdir(exist_ok=True)
-        for fname, fbytes in expanded_comp:
-            (comp_in / fname).write_bytes(fbytes)
-        complexes_dir_rel = "complexes_in"
+        parent_dirs: set[str] = set()
+        for rel_path, fbytes in expanded_comp:
+            _write_relative_file(comp_in, rel_path, fbytes)
+            parent_str = PurePosixPath(rel_path).parent.as_posix()
+            parent_dirs.add("" if parent_str == "." else parent_str)
+        if len(parent_dirs) == 1:
+            only_parent = next(iter(parent_dirs))
+            complexes_dir_rel = f"complexes_in/{only_parent}" if only_parent else "complexes_in"
+        else:
+            return {
+                "ok": False,
+                "returncode": 2,
+                "outcome": "invalid_input",
+                "error": (
+                    "Dock2MD's complexes: mode reads a single directory non-recursively. "
+                    "Place all complex .pdb files in one folder inside the ZIP archive."
+                ),
+                "elapsed_sec": 0.0,
+            }
     else:
         if not interactions_csv_bytes or not summary_csv_bytes:
             return {
@@ -774,7 +890,7 @@ def execute_existing_docking_in_dir(
             (prior_dir / "interactions.coordinates.csv").write_bytes(coordinates_csv_bytes)
         interactions_csv_rel = "prior_run/interactions.csv"
 
-    if scores_input_bytes:
+    if mode == "docking" and scores_input_bytes:
         (td / "scores_input.csv").write_bytes(scores_input_bytes)
         scores_input_rel = "scores_input.csv"
 
@@ -877,8 +993,8 @@ def execute_existing_docking_in_dir(
             p = comp_dir / f"{k}.pdb"
             if p.exists():
                 complexes_inline[k] = p.read_text(encoding="utf-8", errors="replace")
-    elif mode == "complexes":
-        comp_in = td / "complexes_in"
+    elif mode == "complexes" and complexes_dir_rel:
+        comp_in = td / complexes_dir_rel
         if comp_in.exists():
             all_pdbs = sorted(comp_in.glob("*.pdb"))
             complex_keys = [p.stem for p in all_pdbs]
@@ -919,13 +1035,33 @@ def run_validate_config(
     *,
     yaml_text: str,
     kind: str = "auto",
+    mode: str | None = None,
+    sample_id: str | None = None,
+    receptor_bytes: bytes | None = None,
+    receptor_filename: str | None = None,
+    docking_files: list[tuple[str, bytes]] | None = None,
+    ligand_files: list[tuple[str, bytes]] | None = None,
+    complex_files: list[tuple[str, bytes]] | None = None,
+    interactions_csv_bytes: bytes | None = None,
+    summary_csv_bytes: bytes | None = None,
+    coordinates_csv_bytes: bytes | None = None,
+    scores_input_bytes: bytes | None = None,
+    reference_pose_bytes: bytes | None = None,
+    reference_pose_filename: str | None = None,
+    reference_ligand_bytes: bytes | None = None,
+    reference_ligand_filename: str | None = None,
     profile_csv_bytes: bytes | None = None,
 ) -> dict[str, Any]:
+    """Run real `dock2md validate-config` against uploaded user files when provided,
+    falling back to sample files only for un-uploaded slots (keeping backward
+    compatibility when called with only `yaml_text` + optional `sample_id`).
+    """
     if kind not in ("auto", "workflow", "md", "md-batch", "interactions"):
         kind = "auto"
 
     with tempfile.TemporaryDirectory(prefix="d2m_valcfg_") as tmp:
         td = Path(tmp)
+        td_resolved = td.resolve()
         try:
             parsed_yaml = yaml.safe_load(yaml_text)
         except Exception as exc:
@@ -938,58 +1074,152 @@ def run_validate_config(
                 "cli_command": f"dock2md validate-config --kind {kind} workflow.yaml",
             }
 
+        def _within_td(rel_val: str) -> Path | None:
+            p = (td_resolved / rel_val).resolve()
+            return p if p.is_relative_to(td_resolved) else None
+
         if isinstance(parsed_yaml, dict):
             sample_dir = Path(__file__).resolve().parent.parent / "sample_data"
             ache_rec = sample_dir / "ache_receptor.pdb"
-            rec_val = parsed_yaml.get("receptor")
-            if isinstance(rec_val, str) and ache_rec.exists():
-                rp = (td / rec_val).resolve()
-                if str(rp).startswith(str(td.resolve())) and not rp.exists():
-                    rp.parent.mkdir(parents=True, exist_ok=True)
+
+            def _materialize_receptor(rel_val: Any) -> None:
+                if not isinstance(rel_val, str) or not rel_val.strip():
+                    return
+                rp = _within_td(rel_val)
+                if rp is None or rp.exists():
+                    return
+                rp.parent.mkdir(parents=True, exist_ok=True)
+                if receptor_bytes is not None:
+                    rp.write_bytes(receptor_bytes)
+                elif ache_rec.exists():
                     shutil.copy2(ache_rec, rp)
 
+            _materialize_receptor(parsed_yaml.get("receptor"))
+
             dock_blk = parsed_yaml.get("docking")
-            if isinstance(dock_blk, dict) and dock_blk.get("enabled"):
-                dr = dock_blk.get("receptor")
-                if isinstance(dr, str) and ache_rec.exists():
-                    rp = (td / dr).resolve()
-                    if str(rp).startswith(str(td.resolve())) and not rp.exists():
-                        rp.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(ache_rec, rp)
+            if isinstance(dock_blk, dict) and dock_blk.get("enabled", True):
+                _materialize_receptor(dock_blk.get("receptor"))
                 dp = dock_blk.get("path")
                 if isinstance(dp, str):
-                    dpath = (td / dp).resolve()
-                    if str(dpath).startswith(str(td.resolve())) and not dpath.exists():
+                    dpath = _within_td(dp)
+                    if dpath is not None and not dpath.exists():
                         dpath.mkdir(parents=True, exist_ok=True)
-                        src_dock = sample_dir / "ache_donepezil_docking.pdbqt"
-                        if src_dock.exists():
-                            shutil.copy2(src_dock, dpath / "donepezil.pdbqt")
+                        if docking_files:
+                            try:
+                                expanded_dock = expand_uploaded_files(
+                                    docking_files,
+                                    allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+                                    max_files=MAX_BATCH_FILES,
+                                )
+                            except ValueError as exc:
+                                return {
+                                    "ok": False,
+                                    "returncode": 2,
+                                    "outcome": "invalid_input",
+                                    "error": str(exc),
+                                    "elapsed_sec": 0.0,
+                                    "cli_command": f"dock2md validate-config --kind {kind} workflow.yaml",
+                                }
+                            for rel_p, fbytes in expanded_dock:
+                                _write_relative_file(dpath, rel_p, fbytes)
+                        else:
+                            src_dock = sample_dir / "ache_donepezil_docking.pdbqt"
+                            if src_dock.exists():
+                                shutil.copy2(src_dock, dpath / "donepezil.pdbqt")
                 ld = dock_blk.get("ligand_dir")
                 if isinstance(ld, str):
-                    lpath = (td / ld).resolve()
-                    if str(lpath).startswith(str(td.resolve())) and not lpath.exists():
+                    lpath = _within_td(ld)
+                    if lpath is not None and not lpath.exists():
                         lpath.mkdir(parents=True, exist_ok=True)
-                        src_ref = sample_dir / "ache_donepezil_ref.sdf"
-                        if src_ref.exists():
-                            shutil.copy2(src_ref, lpath / "donepezil.sdf")
+                        if ligand_files:
+                            try:
+                                expanded_lig = expand_uploaded_files(
+                                    ligand_files,
+                                    allowed_exts=ALLOWED_LIGAND_EXTENSIONS,
+                                    max_files=MAX_BATCH_FILES,
+                                )
+                            except ValueError as exc:
+                                return {
+                                    "ok": False,
+                                    "returncode": 2,
+                                    "outcome": "invalid_input",
+                                    "error": str(exc),
+                                    "elapsed_sec": 0.0,
+                                    "cli_command": f"dock2md validate-config --kind {kind} workflow.yaml",
+                                }
+                            for rel_p, fbytes in expanded_lig:
+                                _write_relative_file(lpath, rel_p, fbytes)
+                        else:
+                            src_ref = sample_dir / "ache_donepezil_ref.sdf"
+                            if src_ref.exists():
+                                shutil.copy2(src_ref, lpath / "donepezil.sdf")
+
+            comp_blk = parsed_yaml.get("complexes")
+            if isinstance(comp_blk, dict) and comp_blk.get("enabled", True) and isinstance(comp_blk.get("path"), str):
+                cpath = _within_td(comp_blk["path"])
+                if cpath is not None and not cpath.exists():
+                    cpath.mkdir(parents=True, exist_ok=True)
+                    if complex_files:
+                        try:
+                            expanded_comp = expand_uploaded_files(
+                                complex_files,
+                                allowed_exts=ALLOWED_COMPLEX_EXTENSIONS,
+                                max_files=MAX_BATCH_FILES,
+                            )
+                        except ValueError as exc:
+                            return {
+                                "ok": False,
+                                "returncode": 2,
+                                "outcome": "invalid_input",
+                                "error": str(exc),
+                                "elapsed_sec": 0.0,
+                                "cli_command": f"dock2md validate-config --kind {kind} workflow.yaml",
+                            }
+                        for rel_p, fbytes in expanded_comp:
+                            _write_relative_file(cpath, rel_p, fbytes)
+                    else:
+                        src_comp = sample_dir / "ache_complex.pdb"
+                        if src_comp.exists():
+                            shutil.copy2(src_comp, cpath / "ache_complex.pdb")
 
             icsv = parsed_yaml.get("interactions_csv")
-            if isinstance(icsv, dict) and icsv.get("enabled") and isinstance(icsv.get("path"), str):
-                p = (td / icsv["path"]).resolve()
-                if str(p).startswith(str(td.resolve())):
+            if isinstance(icsv, dict) and icsv.get("enabled", True) and isinstance(icsv.get("path"), str):
+                p = _within_td(icsv["path"])
+                if p is not None:
                     p.parent.mkdir(parents=True, exist_ok=True)
-                    src_i = sample_dir / "sample_interactions.csv"
-                    src_s = sample_dir / "sample_interactions.summary.csv"
-                    if src_i.exists():
-                        shutil.copy2(src_i, p)
+                    if interactions_csv_bytes is not None:
+                        p.write_bytes(interactions_csv_bytes)
                     else:
-                        p.write_text("identifier,pose,interaction_type\n", encoding="utf-8")
-                    if src_s.exists():
-                        shutil.copy2(src_s, p.with_suffix(".summary.csv"))
-                    else:
-                        p.with_suffix(".summary.csv").write_text("identifier,pose,status\n", encoding="utf-8")
+                        src_i = sample_dir / "sample_interactions.csv"
+                        if src_i.exists():
+                            shutil.copy2(src_i, p)
+                        else:
+                            p.write_text("identifier,pose,interaction_type\n", encoding="utf-8")
 
-            # Materialize curated profile_csv or reference pose stubs if referenced in YAML
+                    sum_p = p.with_suffix(".summary.csv")
+                    if summary_csv_bytes is not None:
+                        sum_p.write_bytes(summary_csv_bytes)
+                    else:
+                        src_s = sample_dir / "sample_interactions.summary.csv"
+                        if src_s.exists():
+                            shutil.copy2(src_s, sum_p)
+                        else:
+                            sum_p.write_text("identifier,pose,status\n", encoding="utf-8")
+
+                    if coordinates_csv_bytes is not None:
+                        p.with_suffix(".coordinates.csv").write_bytes(coordinates_csv_bytes)
+
+            scores_val = parsed_yaml.get("scores_input")
+            if isinstance(scores_val, str) and scores_val.strip():
+                sp = _within_td(scores_val)
+                if sp is not None and not sp.exists():
+                    sp.parent.mkdir(parents=True, exist_ok=True)
+                    if scores_input_bytes is not None:
+                        sp.write_bytes(scores_input_bytes)
+                    else:
+                        sp.write_text("identifier,docking_file,pose,score_value\n", encoding="utf-8")
+
+            # Materialize curated profile_csv or reference pose/ligand if referenced in YAML
             ranking_blk = parsed_yaml.get("ranking")
             if isinstance(ranking_blk, dict) and isinstance(ranking_blk.get("metrics"), dict):
                 sim_blk = ranking_blk["metrics"].get("interaction_similarity") or ranking_blk["metrics"].get(
@@ -999,10 +1229,10 @@ def run_validate_config(
                     rc_blk = sim_blk["reference_compound"]
                     pc = rc_blk.get("profile_csv")
                     if isinstance(pc, str):
-                        pp = (td / pc).resolve()
-                        if str(pp).startswith(str(td.resolve())) and not pp.exists():
+                        pp = _within_td(pc)
+                        if pp is not None and not pp.exists():
                             pp.parent.mkdir(parents=True, exist_ok=True)
-                            if profile_csv_bytes:
+                            if profile_csv_bytes is not None:
                                 pp.write_bytes(profile_csv_bytes)
                             else:
                                 pp.write_text(
@@ -1012,11 +1242,26 @@ def run_validate_config(
                                 )
                     rpose = rc_blk.get("pose")
                     if isinstance(rpose, str):
-                        rpp = (td / rpose).resolve()
-                        src_comp = sample_dir / "ache_complex.pdb"
-                        if str(rpp).startswith(str(td.resolve())) and not rpp.exists() and src_comp.exists():
+                        rpp = _within_td(rpose)
+                        if rpp is not None and not rpp.exists():
                             rpp.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.copy2(src_comp, rpp)
+                            if reference_pose_bytes is not None:
+                                rpp.write_bytes(reference_pose_bytes)
+                            else:
+                                src_comp = sample_dir / "ache_complex.pdb"
+                                if src_comp.exists():
+                                    shutil.copy2(src_comp, rpp)
+                    rlig = rc_blk.get("ligand_reference")
+                    if isinstance(rlig, str):
+                        rlp = _within_td(rlig)
+                        if rlp is not None and not rlp.exists():
+                            rlp.parent.mkdir(parents=True, exist_ok=True)
+                            if reference_ligand_bytes is not None:
+                                rlp.write_bytes(reference_ligand_bytes)
+                            else:
+                                src_ref = sample_dir / "ache_donepezil_ref.sdf"
+                                if src_ref.exists():
+                                    shutil.copy2(src_ref, rlp)
 
         cfg_path = td / "workflow.yaml"
         cfg_path.write_text(yaml_text, encoding="utf-8")
