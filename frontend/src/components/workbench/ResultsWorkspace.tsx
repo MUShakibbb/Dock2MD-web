@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Archive, Download } from 'lucide-react';
+import { Archive, Download, Maximize2, Minimize2 } from 'lucide-react';
 import CliCommandBox from '../CliCommandBox';
 import Viewer3D, { PLIP_COLORS } from '../Viewer3D';
 import { downloadTextFile, getJobZipUrl, rowsToCsv } from '../../lib/api';
@@ -14,6 +14,8 @@ interface Props {
   loadingComplexKey: string | null;
   activePdb: string | null;
   onSelectComplex: (stem: string) => void;
+  isPreviewExpanded?: boolean;
+  onToggleExpandPreview?: () => void;
 }
 
 const HIDDEN_RANKING_COLS = new Set([
@@ -87,6 +89,8 @@ export function ResultsViewport({
   loadingComplexKey,
   activePdb,
   onSelectComplex,
+  isPreviewExpanded = false,
+  onToggleExpandPreview,
 }: Props) {
   const [activeTypes, setActiveTypes] = useState<string[]>(Object.keys(PLIP_COLORS));
 
@@ -237,8 +241,21 @@ export function ResultsViewport({
         pdbData={activePdb}
         coordinates={activePoseCoords}
         activeInteractionTypes={activeTypes}
-        height={440}
+        height={isPreviewExpanded ? 540 : 380}
         title="PLIP 3.0.0 3D Interactions"
+        resizableHeight
+        headerExtra={
+          onToggleExpandPreview ? (
+            <button
+              type="button"
+              onClick={onToggleExpandPreview}
+              title={isPreviewExpanded ? 'Restore compact preview' : 'Expand 3D preview for figure export'}
+              className="d2m-btn-secondary hidden items-center p-1.5 lg:inline-flex"
+            >
+              {isPreviewExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </button>
+          ) : undefined
+        }
       />
 
       {result && !result.ok && (

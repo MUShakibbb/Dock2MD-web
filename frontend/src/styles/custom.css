@@ -431,3 +431,82 @@ main:has(.d2m-landing-home) > .content-panel:first-child {
   color: transparent;
   -webkit-text-fill-color: transparent;
 }
+
+/* Desktop resizable split-pane layout for workbench */
+.d2m-split-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.d2m-split-handle {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .d2m-split-layout {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .d2m-split-left {
+    flex: 0 0 var(--split-left, 62%);
+    min-width: 0;
+  }
+
+  .d2m-split-right {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .d2m-split-handle {
+    display: flex;
+    flex: 0 0 18px;
+    align-self: stretch;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 9rem;
+    cursor: col-resize;
+    user-select: none;
+    touch-action: none;
+    position: relative;
+  }
+
+  .d2m-split-handle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background-color: var(--rule);
+    transition: background-color 140ms ease, width 140ms ease;
+  }
+
+  .d2m-split-handle-grip {
+    position: sticky;
+    top: 50vh;
+    z-index: 2;
+    width: 5px;
+    height: 44px;
+    border-radius: 3px;
+    background-color: var(--rule-strong);
+    transition: background-color 140ms ease, transform 140ms ease;
+  }
+
+  .d2m-split-handle:hover::before,
+  .d2m-split-handle:focus-visible::before,
+  .d2m-split-handle[data-dragging='true']::before {
+    background-color: var(--accent);
+    width: 2px;
+  }
+
+  .d2m-split-handle:hover .d2m-split-handle-grip,
+  .d2m-split-handle:focus-visible .d2m-split-handle-grip,
+  .d2m-split-handle[data-dragging='true'] .d2m-split-handle-grip {
+    background-color: var(--accent);
+    transform: scaleY(1.12);
+  }
+}

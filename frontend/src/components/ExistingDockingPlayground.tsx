@@ -153,7 +153,61 @@ export default function ExistingDockingPlayground() {
   const [complexCache, setComplexCache] = useState<Record<string, string>>({});
   const [loadingComplexKey, setLoadingComplexKey] = useState<string | null>(null);
 
+  // Desktop split ratio (% width of left configuration rail); default 62% gives ranking ample space,
+  // while keeping the right 3D preview compact (~38%) and freely resizable via the drag divider or expand toggle.
+  const DEFAULT_SPLIT_PCT = 62;
+  const [leftPct, setLeftPct] = useState<number>(DEFAULT_SPLIT_PCT);
+  const [draggingSplit, setDraggingSplit] = useState<boolean>(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
   const pollAbortRef = useRef<boolean>(false);
+
+  const handleSplitDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    setDraggingSplit(true);
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev: PointerEvent) => {
+      if (rect.width <= 0) return;
+      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+      setLeftPct(Math.min(74, Math.max(30, Math.round(pct * 10) / 10)));
+    };
+    const onUp = () => {
+      setDraggingSplit(false);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const handleSplitKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setLeftPct((p) => Math.max(30, p - 3));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setLeftPct((p) => Math.min(74, p + 3));
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setLeftPct(DEFAULT_SPLIT_PCT);
+    }
+  };
+
+  const isPreviewExpanded = leftPct <= 48;
+  const handleToggleExpandPreview = () => {
+    setLeftPct(isPreviewExpanded ? DEFAULT_SPLIT_PCT : 36);
+  };
 
   useEffect(() => {
     return () => {
@@ -468,9 +522,13 @@ export default function ExistingDockingPlayground() {
         </div>
       </div>
 
-      {/* Main Workbench Grid: Left Stage Rail (5 cols) + Right 3D & Provenance Workspace (7 cols) */}
-      <div className="grid items-start gap-8 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-5">
+      {/* Desktop Resizable Split-Pane: Wide Left Config Rail (62% default) + Draggable Handle + Compact Right 3D Preview (38% default) */}
+      <div
+        ref={splitContainerRef}
+        className="d2m-split-layout"
+        style={{ ['--split-left' as string]: `${leftPct}%` }}
+      >
+        <div className="d2m-split-left space-y-4">
           <div className="d2m-panel px-4 py-4">
             <InputsStep config={config} slots={slots} onSlotsChange={handleSlotsChange} />
 
@@ -567,7 +625,25 @@ export default function ExistingDockingPlayground() {
           )}
         </div>
 
-        <div className="lg:col-span-7">
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize configuration and 3D preview panels"
+          aria-valuemin={30}
+          aria-valuemax={74}
+          aria-valuenow={Math.round(leftPct)}
+          tabIndex={0}
+          title="Drag left or right to resize panels · Double-click to reset"
+          data-dragging={draggingSplit ? 'true' : 'false'}
+          onPointerDown={handleSplitDragStart}
+          onDoubleClick={() => setLeftPct(DEFAULT_SPLIT_PCT)}
+          onKeyDown={handleSplitKeyDown}
+          className="d2m-split-handle"
+        >
+          <span className="d2m-split-handle-grip" />
+        </div>
+
+        <div className="d2m-split-right">
           <ResultsViewport
             running={running}
             jobProgress={jobProgress}
@@ -577,6 +653,8 @@ export default function ExistingDockingPlayground() {
             loadingComplexKey={loadingComplexKey}
             activePdb={activePdb}
             onSelectComplex={(k) => void selectComplex(k)}
+            isPreviewExpanded={isPreviewExpanded}
+            onToggleExpandPreview={handleToggleExpandPreview}
           />
         </div>
       </div>
