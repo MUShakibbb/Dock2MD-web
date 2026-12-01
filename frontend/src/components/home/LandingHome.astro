@@ -1,0 +1,339 @@
+---
+import ContractShowcase from './ContractShowcase';
+
+const PIPELINE = [
+  { num: '01', name: 'Acquire', cmd: 'dock2md chembl / filter', live: false, href: '/workflows/full-screening/' },
+  { num: '02', name: 'Dock', cmd: 'dock2md dock (5 engines)', live: false, href: '/workflows/full-screening/' },
+  { num: '03', name: 'Reconstruct', cmd: 'dock2md build / reconstruct', live: true, href: '/playground/reconstruct/' },
+  { num: '04', name: 'Analyse & Rank', cmd: 'dock2md interactions / rank', live: true, href: '/playground/existing-docking/' },
+  { num: '05', name: 'Simulate', cmd: 'dock2md md run / Colab GPU', live: false, href: '/workflows/molecular-dynamics/' },
+];
+
+const BENCHMARKS = [
+  {
+    measure: 'Deposited wwPDB cohorts (Pop B, Registry, 2026 Pop C)',
+    n: '1,210',
+    result: '0 tracebacks',
+    scope: 'Crystal protein–ligand complexes',
+  },
+  {
+    measure: 'Synthetic stereochemical inversion stress-test',
+    n: '3,026',
+    result: '3,026 / 3,026 refused',
+    scope: 'Crystal + Vina/Smina/GNINA PDBQTs',
+  },
+  {
+    measure: 'Stereochemical false-positive audit (clean controls)',
+    n: '2,339',
+    result: '0 false positives',
+    scope: 'Verified intact configurations',
+  },
+  {
+    measure: 'Realised explicit wrong-face H on chiral centres (DEKOIS / Pop B)',
+    n: '4,630',
+    result: '0.00% post-fix',
+    scope: 'Down from 39.61% / 66.1% pre-fix',
+  },
+  {
+    measure: 'Controlled pre-MD fault matrix (10 single-fault classes)',
+    n: '190',
+    result: '190 / 190 stopped',
+    scope: '26 Astex controls (vs. 5/10 silent)',
+  },
+  {
+    measure: 'Load-time YAML / CSV contract preflight (validate-config)',
+    n: '14',
+    result: '14 / 14 in 0.46–0.63 s',
+    scope: 'Before any docking or MD starts',
+  },
+];
+
+const SURFACES = [
+  {
+    num: '1',
+    title: 'Declarative Config Contracts',
+    body: 'Thirteen versioned YAML templates validated at load time by dock2md validate-config before compute begins. Unknown keys, unedited A:*** placeholders, and mistyped receptor residues fail in under a second instead of silently matching zero contacts.',
+    href: '/concepts/refusal-contracts/',
+    linkText: 'Read contract reference',
+  },
+  {
+    num: '2',
+    title: 'Authority Separation & Realised-Geometry Gates',
+    body: 'Heavy-atom 3D coordinates come strictly from the docked pose; bond orders, formal charge, protonation state, and stereochemistry come strictly from your reference (-l). Realised 3D R/S, E/Z, and explicit-hydrogen geometry are verified before any file is written.',
+    href: '/concepts/authority-separation/',
+    linkText: 'How authority separation works',
+  },
+  {
+    num: '3',
+    title: 'Pre-MD Receptor Gates & SHA-256 Provenance',
+    body: 'Backbone breaks, covalent contacts, MSE residues, unsupported metals, and steric clashes halt with typed exit diagnostics before GROMACS starts. Every workflow writes creation-time SHA-256 manifests (run_manifest.json, PROVENANCE.md, CITATION.txt).',
+    href: '/workflows/molecular-dynamics/',
+    linkText: 'Inspect MD preflight gates',
+  },
+];
+
+const WORKBENCHES = [
+  {
+    num: '01',
+    name: 'Ligand Reconstruction & Stereo Gate',
+    desc: 'Restore bond orders and explicit hydrogens from a complex PDB or docked PDBQT using a reference SDF or SMILES — or test a live ChiralInversionError refusal.',
+    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf + 3D stereo audit',
+    href: '/playground/reconstruct/',
+  },
+  {
+    num: '02',
+    name: 'Complex Generation (build)',
+    desc: 'Combine receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates with 3D pocket inspection and SHA-256 provenance.',
+    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
+    href: '/playground/complex/',
+  },
+  {
+    num: '03',
+    name: 'Existing-Docking Analysis + Live PLIP 3.0.0 & Full Ranking',
+    desc: 'GUI configurator and interactive YAML editor for all 4 ranking strategies, canonical metrics (geometry grading, pocket coverage, curated profile_csv), and AND/OR requirements. Supports multi-file or .zip uploads up to 150 poses asynchronously.',
+    io: 'receptor + ≤150 poses (.zip)  →  PLIP 3D contacts + final_ranking.csv + .zip',
+    href: '/playground/existing-docking/',
+  },
+];
+---
+
+<div class="d2m-home-shell not-content">
+  <!-- 1. Asymmetric 7/5 Editorial Hero + Live Contract Showcase -->
+  <section class="grid items-start gap-10 pb-12 lg:grid-cols-12" style="border-bottom: 1px solid var(--rule);">
+    <div class="lg:col-span-7">
+      <p
+        class="d2m-mono mb-4 text-[11px] font-medium uppercase tracking-[0.08em]"
+        style="color: var(--ink-3);"
+      >
+        Dock2MD v0.5.1 · MIT License · Zenodo 10.5281/zenodo.24650808
+      </p>
+      <h1
+        class="d2m-serif m-0"
+        style="font-size: clamp(2.4rem, 1.5rem + 3.2vw, 3.85rem); line-height: 1.06; color: var(--ink);"
+      >
+        Auditable structure-based workflows, from docking to MD
+      </h1>
+      <p
+        class="mt-5 max-w-[60ch] text-[1.0625rem] leading-[1.65]"
+        style="color: var(--ink-2);"
+      >
+        Docking formats like <code class="d2m-mono text-[0.9em]">.pdbqt</code> drop bond orders and formal charges.
+        Dock2MD separates coordinate authority from reference chemistry, refuses silent stereochemical
+        inversions and malformed configs before compute starts, and runs pinned PLIP 3.0.0 triage
+        and reproducible GROMACS MD.
+      </p>
+
+      <div class="mt-7 flex flex-wrap items-center gap-5">
+        <a
+          href="/playground/existing-docking/"
+          class="d2m-btn-primary inline-flex items-center px-5 py-2.5 text-sm no-underline"
+        >
+          Open Live Workbench
+        </a>
+        <a
+          href="/getting-started/quickstart/"
+          class="text-sm font-medium underline underline-offset-4"
+          style="color: var(--ink);"
+        >
+          5-Minute Quick Start →
+        </a>
+        <a
+          href="https://github.com/MUShakibbb/Dock2MD"
+          class="d2m-mono text-xs underline underline-offset-4"
+          style="color: var(--ink-3);"
+        >
+          GitHub (v0.5.1)
+        </a>
+      </div>
+    </div>
+
+    <div class="lg:col-span-5">
+      <ContractShowcase client:load />
+    </div>
+  </section>
+
+  <!-- 2. Five-Stage Ruled Pipeline Strip -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.45rem]" style="color: var(--ink);">
+        Five modular entry points — start or stop at any stage
+      </h2>
+      <span class="d2m-mono text-xs" style="color: var(--ink-3);">
+        Accent rule = runnable live in browser
+      </span>
+    </div>
+
+    <div
+      class="grid grid-cols-1 divide-y sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0"
+      style="border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule); border-color: var(--rule);"
+    >
+      {PIPELINE.map((st) => (
+        <a
+          href={st.href}
+          class="group block px-3.5 py-4 no-underline transition"
+          style={
+            st.live
+              ? 'border-bottom: 2px solid var(--accent); background: var(--surface);'
+              : 'background: transparent;'
+          }
+        >
+          <div class="flex items-baseline justify-between">
+            <span class="d2m-mono text-[11px]" style="color: var(--ink-3);">{st.num}</span>
+            {st.live && (
+              <span class="d2m-mono text-[10px] font-medium uppercase tracking-wider" style="color: var(--accent);">
+                Live
+              </span>
+            )}
+          </div>
+          <div class="mt-1 text-sm font-semibold group-hover:underline" style="color: var(--ink);">
+            {st.name}
+          </div>
+          <div class="d2m-mono mt-1 text-[11.5px]" style="color: var(--ink-2);">
+            {st.cmd}
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- 3. Live Browser Workbenches (Ruled Launch List) -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Live 3D Workbenches
+      </h2>
+      <p class="m-0 text-sm" style="color: var(--ink-2);">
+        Backed by the real <code class="d2m-mono text-xs">dock2md 0.5.1</code> CLI (<code class="d2m-mono text-xs">openbabel=3.1.1</code>, <code class="d2m-mono text-xs">plip=3.0.0</code>, <code class="d2m-mono text-xs">rdkit</code>) and 3Dmol.js.
+      </p>
+    </div>
+
+    <div style="border-top: 1px solid var(--rule-strong);">
+      {WORKBENCHES.map((wb) => (
+        <a
+          href={wb.href}
+          class="group grid items-baseline gap-3 py-4 no-underline transition sm:grid-cols-12"
+          style="border-bottom: 1px solid var(--rule);"
+        >
+          <div class="d2m-mono text-xs sm:col-span-1" style="color: var(--ink-3);">
+            {wb.num}
+          </div>
+          <div class="sm:col-span-6">
+            <div class="text-[0.975rem] font-semibold group-hover:underline" style="color: var(--ink);">
+              {wb.name}
+            </div>
+            <p class="mt-1 mb-0 text-sm leading-relaxed" style="color: var(--ink-2);">
+              {wb.desc}
+            </p>
+          </div>
+          <div class="d2m-mono text-xs sm:col-span-4" style="color: var(--ink-3);">
+            {wb.io}
+          </div>
+          <div class="text-right text-sm font-medium sm:col-span-1" style="color: var(--accent);">
+            Open →
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- 4. Publication Booktabs Benchmark Table -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Measured Verification Evidence
+      </h2>
+      <a
+        href="/reference/benchmarks/"
+        class="text-sm font-medium underline underline-offset-4"
+        style="color: var(--accent);"
+      >
+        Full methodology & Zenodo DOIs →
+      </a>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="d2m-booktabs">
+        <thead>
+          <tr>
+            <th>Evaluation Benchmark</th>
+            <th class="num">Sample (n)</th>
+            <th class="num">Measured Outcome</th>
+            <th>Cohort / Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          {BENCHMARKS.map((row) => (
+            <tr>
+              <td style="color: var(--ink);">{row.measure}</td>
+              <td class="num">{row.n}</td>
+              <td class="num" style="color: var(--ink); font-weight: 600;">{row.result}</td>
+              <td>{row.scope}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-3 text-xs" style="color: var(--ink-3);">
+      Table 1. Verification measurements archived with the <code class="d2m-mono">v0.5.0</code> manuscript release
+      (7,883 passing non-slow automated tests; Zenodo DOI: 10.5281/zenodo.24650808). Software current release: <code class="d2m-mono">v0.5.1</code>.
+    </p>
+  </section>
+
+  <!-- 5. Three Fail-Loud Contract Surfaces (2:1 Asymmetric Ruled List) -->
+  <section class="py-10">
+    <h2 class="d2m-serif mb-6 mt-0 text-[1.6rem]" style="color: var(--ink);">
+      Three fail-loud contract surfaces
+    </h2>
+
+    <div style="border-top: 1px solid var(--rule-strong);">
+      {SURFACES.map((s) => (
+        <div
+          class="grid gap-4 py-6 sm:grid-cols-12"
+          style="border-bottom: 1px solid var(--rule);"
+        >
+          <div
+            class="d2m-serif sm:col-span-2"
+            style="font-size: 2.25rem; line-height: 1; color: var(--ink-3);"
+          >
+            {s.num}
+          </div>
+          <div class="sm:col-span-10">
+            <h3 class="m-0 text-base font-semibold" style="color: var(--ink);">
+              {s.title}
+            </h3>
+            <p class="mt-2 mb-2 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
+              {s.body}
+            </p>
+            <a
+              href={s.href}
+              class="text-xs font-medium underline underline-offset-4"
+              style="color: var(--accent);"
+            >
+              {s.linkText} →
+            </a>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <div class="mt-8 flex flex-wrap items-center justify-between gap-4 text-xs" style="color: var(--ink-3);">
+      <span>
+        Need GPU docking or multi-ns GROMACS production runs? Use the{' '}
+        <a
+          href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
+          class="underline underline-offset-2"
+          style="color: var(--ink);"
+        >
+          Google Colab T4 notebook
+        </a>{' '}
+        or install the{' '}
+        <a href="/getting-started/installation/" class="underline underline-offset-2" style="color: var(--ink);">
+          local Conda CLI
+        </a>.
+      </span>
+      <span class="d2m-mono">
+        Agent reference: <a href="/llms.txt" class="underline" style="color: var(--ink-2);">/llms.txt</a>
+      </span>
+    </div>
+  </section>
+</div>

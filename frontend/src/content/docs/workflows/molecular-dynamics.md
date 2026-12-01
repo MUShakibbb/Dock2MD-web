@@ -1,46 +1,114 @@
 ---
 title: Molecular Dynamics & Google Colab GPU
-description: Run crash-safe GROMACS Protocol v1 simulations, batch multi-replica campaigns, and trajectory analysis locally, on SLURM HPC, or on free Google Colab T4 GPUs.
+description: How-to guide for running pre-MD integrity gates, GROMACS Protocol v1 simulations, crash-safe resume, multi-ligand batches, and Google Colab GPU runs.
 ---
 
-Stage 5 (`dock2md md`) automates parameterization (`ACPYPE/GAFF2` or `CHARMM36/CGenFF`), pre-MD receptor/ligand integrity gates, solvation/ionization, energy minimization, equilibration, production MD, crash-safe checkpoint resume, and post-MD trajectory analysis.
+Stage 5 (`dock2md md`) automates ligand parameterization, pre-MD receptor/clash/metal integrity checks, solvation and ionization, GROMACS equilibration and production MD, crash-safe resume, and trajectory analysis from a single YAML file (or Quick MD CLI flags).
 
-## Shipped MD Templates
+## Prerequisites & Inputs
 
-| Template | Use Case |
-|---|---|
-| `md_standard.yaml` | Protein–ligand complex under **Protocol v1** (AMBER / GAFF2) |
-| `md_apo.yaml` | Protein-only apo control simulation |
-| `md_charmm.yaml` | Protein–ligand complex under CHARMM36 / CGenFF |
-| `md_batch.yaml` | Multi-system / multi-replica campaign orchestrator |
+| Requirement | Complex Mode (`md_standard.yaml`) | Apo Mode (`md_apo.yaml`) | CHARMM36 Mode (`md_charmm.yaml`) |
+|---|---|---|---|
+| **Structure input** | Complex `.pdb` (or separate receptor + pose `.pdb`) | Protein-only `.pdb` | Complex `.pdb` + CGenFF `.str` / `.mol2` + CHARMM36 `ff_dir` |
+| **Reference chemistry** | Required (`.sdf`/`.mol`/`.mol2` with exact protonation) | None | `.str`/`.mol2` (from CGenFF/CHARMM-GUI) |
+| **External binaries on `PATH`** | `gmx` + `acpype` (AmberTools, in `environment.yml`) | `gmx` | `gmx` + `cgenff_charmm2gmx.py` |
 
-## CLI Subcommands
+---
 
-```bash
-# 1. Validate MD config upfront
+## Recipe 1: Standard Protein–Ligand MD (YAML Workflow)
+
+```bash title="1. Copy a runnable template and validate it upfront"
+dock2md md init --template standard     # writes md_standard.yaml (or --template apo | charmm)
+# edit input paths and protocol.production.length_ns in md_standard.yaml
 dock2md validate-config --kind md md_standard.yaml
-
-# 2. Prepare topology & run pre-MD receptor/clash/metal/stereo gates only
-dock2md md prepare md_standard.yaml
-
-# 3. Execute (or safely resume after interruption) full MD workflow
-dock2md md run md_standard.yaml
-
-# 4. Inspect live progress across replicas/stages
-dock2md md progress md_standard.yaml
-
-# 5. Run trajectory RMSD / RMSF / Rg / contact occupancy analysis
-dock2md md analyze md_standard.yaml
 ```
 
-## Protocol v1 vs. Experimental v2 & OpenMM
+```bash title="2. Optional: run pre-MD gates & parameterization only (no simulation)"
+dock2md md prepare md_standard.yaml
+```
 
-- **MD Protocol v1 (Frozen Default):** Validated across the Dock2MD corpus (`12/12` 5 ns GPU replicas + `4 × 100 ns` UOX provenance trajectories), with evidence-backed cutoffs (`DD-136`) and publication Methods generation (`DD-140`).
-- **MD Protocol v2 (Experimental):** Position-restrained equilibration opt-in; **not** default pending clean corrected validation.
-- **OpenMM Backend (Experimental):** Available for GPU execution without GROMACS (`backend: openmm`), including in Google Colab.
+```bash title="3. Run full MD + trajectory analysis (or resume an interrupted run)"
+dock2md md run md_standard.yaml --threads 8 --device auto
+dock2md md run md_standard.yaml --resume
+```
 
-## Free T4 GPU Execution in Google Colab
+```bash title="4. Quick MD CLI (no YAML file needed for standard GAFF2/OpenFF complex)"
+dock2md md run \
+  --complex complex.pdb \
+  --ligand reference_ligand.sdf \
+  --forcefield gaff2 \
+  --time 100 \
+  --threads 8
+```
 
-Don't have a local GPU? Run GROMACS CUDA or OpenMM CUDA directly in your browser using the official notebook (measured ~92.7 ns/day on T4):
+## Recipe 2: Monitor Live Progress, Run Batches & Plot Comparisons
 
-- **[Launch `colab/dock2md.ipynb` on Google Colab](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb)**
+```bash title="Read-only live stage progress and ETA (point at the WORKSPACE directory, not the YAML)"
+dock2md md progress run_output/
+```
+
+```bash title="Run multiple ligands or parameter sweeps sequentially"
+dock2md validate-config --kind md-batch md_batch.yaml
+dock2md md batch md_batch.yaml --resume --on-failure continue
+```
+
+```bash title="Overlay existing Dock2MD analysis CSVs into publication figures (TIFF/SVG/PNG)"
+dock2md md plot \
+  --series run_a/analysis/ligand_rmsd.csv=Donepezil \
+  --series run_b/analysis/ligand_rmsd.csv=Analog-2 \
+  -o comparison_figs/ \
+  --figure png,svg
+```
+
+---
+
+## Outputs
+
+```text title="Workspace layout (output.workspace: run_output)"
+run_output/
+├── param/                   # ACPYPE / CGenFF / OpenFF ligand topology & parameters
+├── prep/                    # merged .top, solvated/neutralized .gro (also the stop point of `md prepare`)
+├── sim/                     # EM, NVT, NPT, production .mdp/.tpr/.log/.xtc/.edr/.cpt
+├── analysis/
+│   ├── rmsd.csv             # protein backbone RMSD (+ ligand_rmsd.csv, rmsf.csv, sasa.csv, ...)
+│   ├── figures/             # auto-generated analysis plots
+│   └── report.md            # human-readable trajectory analysis summary
+├── md.ledger.csv            # atomic stage-completion ledger backing --resume
+├── run_manifest.json        # user-specified vs. Dock2MD-derived parameters, triage, SHA-256 digests
+├── PROVENANCE.md            # Methods-section-ready provenance summary
+└── CITATION.txt             # invoked MD & analysis tools + versions + homepages
+```
+
+*(Multi-replica runs with `execution.replicas: N` create `replica_01/`, `replica_02/`, … inside the workspace, reusing the identical topology/box/ions with independent velocities.)*
+
+## Common Tuning Knobs
+
+| Key / Flag | Default | Effect |
+|---|---|---|
+| `protocol.version` | `v1` | `v1` is the frozen, validated default; `v2` (position-restrained 6-stage equilibration) is an **experimental** opt-in |
+| `engine` (YAML) / `--engine` (CLI) | `gromacs` | `gromacs` (validated default) or `openmm` (**experimental**; requires removing GROMACS-only `sasa` & `thermodynamics` from `analysis.capabilities`) |
+| `execution.replicas` | `1` | Independent velocity replicas sharing one prepared topology |
+| `--threads N` / `--nt N` (CLI) | Engine auto | Thread count passed to `gmx mdrun`; kept on CLI so YAMLs stay portable across workstations and HPC |
+| `--device` (CLI only) | `auto` | `auto` (passes no device flags), `cpu`, or `gpu` (refuses cleanly if GROMACS lacks GPU support) |
+| `analysis.capabilities` | 12 built-ins | `rmsd`, `rmsf`, `radius_of_gyration`, `sasa`, `interaction_persistence`, `thermodynamics`, `pca`, `covariance`, `dccm`, `ligand_com`, `ligand_rmsd`, `dssp` (`clustering` opt-in) |
+
+:::tip[Free T4 GPU via Google Colab]
+No local GPU? Launch [`colab/dock2md.ipynb`](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb) to run GROMACS CUDA or OpenMM CUDA on a free T4 GPU. Note that `md batch` and multi-replica runs remain CLI-only, and Colab runtimes are ephemeral — download your workspace before disconnecting.
+:::
+
+---
+
+## What Refuses Loudly & How to Fix It
+
+| Refusal / Exception | Cause | Fix |
+|---|---|---|
+| `PreparationError` (chain gap) | Missing backbone residues in receptor (`REMARK 465`), which `pdb2gmx` would join with an artificial long peptide bond | Rebuild missing loops upstream (e.g., PDBFixer/MODELLER) or cap chain breaks explicitly |
+| `StericClashError` | Ligand–protein heavy-atom pair closer than `0.75 × (r_vdW_1 + r_vdW_2)` | Inspect docked pose clash; choose a non-clashing pose or acknowledge explicitly |
+| `UnsupportedResidueError` / `MetalCoordinationError` | Non-standard residue (e.g., `MSE`), DNA/lipid, or unmodeled metal coordination site | Replace `MSE`→`MET` upstream; parameterize bonded metal centres externally or set explicit policy |
+| `MDResumeError` | `--resume` called after changing inputs, force field, or protocol in the YAML | Start in a new `output.workspace` instead of resuming across changed science |
+| `md progress` exits `1` on OpenMM | OpenMM writes no `.log`/`.mdp` files | Inspect `md.ledger.csv` and `sim/<stage>.state.csv` directly |
+
+## Next Steps
+
+- Follow a complete docking-pose-to-GROMACS lab in [Docking Pose to GROMACS MD](/tutorials/docking-to-gromacs-md/).
+- Check exact MD boundaries (Protocol v1 vs. v2, membranes, metals, free energy) in [Scope & Honest Limits](/concepts/scope-and-limits/).

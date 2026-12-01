@@ -1,45 +1,91 @@
 ---
 title: Quick Start
-description: Go from zero to a verified protein-ligand complex, PLIP ranking table, or MD simulation in minutes.
+description: A 5-minute hands-on walkthrough from a bond-lossy Vina PDBQT pose to a chemistry-verified complex, preflight-checked YAML, and PLIP 3.0.0 ranking.
 ---
 
-Every Dock2MD stage reads standard files produced by the previous stage, so you can adopt a **single command** (like `reconstruct-ligand` or `interactions`) or run the **entire five-stage pipeline**.
+This walkthrough uses **one workspace** — Acetylcholinesterase (`4EY7`) bound to Donepezil — to take a raw AutoDock Vina `.pdbqt` pose through four commands:
 
-## 1. Initialize a Project Skeleton
+1. `reconstruct-ligand` — restore bond orders, formal charge, and explicit hydrogens (and trigger a real stereochemical refusal).
+2. `build --mode md` — assemble a verified protein–ligand complex PDB.
+3. `validate-config` — catch YAML typos and bad residue names in under 1 second.
+4. `interactions --config` — stream pinned PLIP 3.0.0 contacts, rank poses, and write creation-time provenance.
 
-```bash
-dock2md init my_project
-cd my_project
+:::tip[No local files yet?]
+You can run every step below directly in your browser using the bundled `4EY7` + Donepezil sample files — zero installation required — via the [Live 3D Workbenches](/playground/).
+:::
+
+## Starting Workspace
+
+Place your prepared receptor, Vina `.pdbqt` output (9 poses, top pose `-11.8 kcal/mol`), and reference `.sdf` (carrying your intended protonation state and stereoisomer) in a working folder:
+
+```text title="Workspace layout"
+ache_quickstart/
+├── receptor.pdb                # prepared protein (4,997 ATOM records)
+├── docking/
+│   └── donepezil.pdbqt         # 9 docked poses (bond-order-lossy PDBQT)
+└── ligands/
+    ├── donepezil.sdf           # chemistry authority: (R)-Donepezil (57 atoms, 28 heavy)
+    └── donepezil_inverted.sdf  # opposite (S)-enantiomer (for Step 1b refusal test)
 ```
 
-This creates a clean workspace (`receptor/`, `ligands/`, `output/`, and starter `workflow.yaml`) with optional filters switched off by default so templates never silently modify your inputs.
+*(Starting a brand-new docking campaign from scratch? Run `dock2md init my_project` to scaffold `workflow.yaml`, `receptor/`, `ligands/`, and `output/`.)*
 
-## 2. Reconstruct One Ligand With Guaranteed Stereochemistry
+---
 
-Have a docked pose (`.pdbqt`, `.sdf`, `.pdb`) or a complex `.pdb` and need a chemically complete `.sdf` for ACPYPE, CGenFF, or OpenFF?
+## Step 1: Reconstruct the Ligand & Verify the Stereo Gate
 
-```bash
-# Directly from a docked PDBQT pose (v0.5.0+ / DD-504)
+A Vina `.pdbqt` file keeps 3D heavy-atom coordinates but drops bond orders and formal charges. Combine the pose (`-d`) with your reference chemistry (`-l`) to write a chemically complete `.sdf`:
+
+```bash title="Reconstruct pose 1 from a multi-pose PDBQT"
 dock2md reconstruct-ligand \
   -d docking/donepezil.pdbqt \
   -l ligands/donepezil.sdf \
   --pose 1 \
-  -o donepezil_reconstructed.sdf
-
-# Or from an existing protein-ligand complex PDB
-dock2md reconstruct-ligand \
-  -c complex.pdb \
-  -l ligands/donepezil.sdf \
-  -o donepezil_reconstructed.sdf
+  -o donepezil_pose1.sdf
 ```
 
-If the 3D coordinates contradict the reference ligand's stereochemistry (e.g., an inverted chiral centre or flipped `E/Z` bond), Dock2MD refuses loudly with exit code `1` and a typed `ChiralInversionError`.
+```text title="Expected output (exit code 0)"
+Reconstructed ligand written to: donepezil_pose1.sdf
+  pose: 1 of 9
+  atoms: 57 (28 heavy)
+  net formal charge: +0
+```
 
-→ [Try `reconstruct-ligand` live in 3D](/playground/reconstruct/)
+### Verify the fail-loud refusal (Step 1b)
 
-## 3. Build One Verified Protein–Ligand Complex
+Now pair the exact same `(R)`-Donepezil 3D pose against the opposite `(S)`-enantiomer reference:
 
-```bash
+```bash title="Trigger the realised-geometry stereochemical gate"
+dock2md reconstruct-ligand \
+  -d docking/donepezil.pdbqt \
+  -l ligands/donepezil_inverted.sdf \
+  --pose 1 \
+  -o should_refuse.sdf
+```
+
+```text title="Expected stderr (exit code 1 — no output file written)"
+ERROR: Dock2MD failed: The pose's coordinates invert 1 stereo element(s) the reference chemistry declares: C6. The result would declare one stereoisomer while its geometry is another.
+
+Expected:
+  pose geometry matching every declared stereocentre and E/Z bond
+Found:
+  1 inverted declared stereo element(s)
+Suggestion:
+  Check that the reference chemistry and the pose are the same stereoisomer. For a crystal structure, compare the deposited ligand's configuration with the CCD definition.
+DOCK2MD_OUTCOME: typed_error ChiralInversionError
+```
+
+Instead of silently flipping stereochemistry and exiting `0`, Dock2MD refuses to write `should_refuse.sdf` and emits a machine-readable `DOCK2MD_OUTCOME:` marker.
+
+→ **[Try Step 1 live in 3D (clean vs. inverted Donepezil)](/playground/reconstruct/)**
+
+---
+
+## Step 2: Build One MD-Ready Protein–Ligand Complex
+
+Merge `receptor.pdb` with pose 1 using `--mode md`. Unlike `--mode auto` (which falls back to heavy-atom visualization when `-l` is absent), `--mode md` requires reference chemistry and refuses if it is missing:
+
+```bash title="Build verified complex PDB"
 dock2md build \
   -r receptor.pdb \
   -d docking/donepezil.pdbqt \
@@ -49,31 +95,97 @@ dock2md build \
   -o output_complex/
 ```
 
-→ [Try `build` live in 3D](/playground/complex/)
+This writes:
 
-## 4. Analyse & Rank Existing Docking Results (No Re-Docking)
+```text
+output_complex/
+└── donepezil_pose1_complex.pdb   # receptor + chemistry-verified explicit-H ligand
+```
 
-Already ran AutoDock Vina, Smina, GNINA, AutoDock4, rDock, Glide, or GOLD? Validate your YAML upfront, then run PLIP + ranking:
+To confirm the guard, re-run without `-l` in `--mode md` (with no colocated `donepezil.sdf` beside the `.pdbqt`): Dock2MD stops with exit code `1` rather than writing a bondless complex.
 
-```bash
-# 1. Fail-loud preflight check (<1 second)
+→ **[Try Step 2 live in 3D (complex builder + pocket viewer)](/playground/complex/)**
+
+---
+
+## Step 3: Write and Preflight-Check an Analysis Config
+
+Create `workflow_existing_docking.yaml` to analyse poses 1–3 with pinned **PLIP 3.0.0** and rank them by Vina score (`60%`) and hydrogen-bond count (`40%`):
+
+```yaml title="workflow_existing_docking.yaml"
+docking:
+  enabled: true
+  receptor: receptor.pdb
+  path: docking/
+  ligand_dir: ligands/
+
+engine: vina
+pose: 1-3
+
+complex_generation:
+  include_hetatm: false
+  validate: true
+
+ranking:
+  enabled: true
+  strategy: weighted_rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score:
+      weight: 0.60
+    hydrogen_bonds:
+      weight: 0.40
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  keep_complexes: output/complexes
+  run_manifest: output/run_manifest.json
+```
+
+Validate the YAML before launching PLIP:
+
+```bash title="Load-time contract check (<1 second)"
 dock2md validate-config --kind interactions workflow_existing_docking.yaml
+```
 
-# 2. Stream PLIP interactions, 3D contact coordinates, and ranking
+```text title="Expected output (exit code 0)"
+OK: 'workflow_existing_docking.yaml' is a valid interactions config.
+```
+
+If you mistype a key (e.g., `stratgey:`), leave an unedited `A:***` template placeholder active, or name a residue that does not match `receptor.pdb` (such as `A:ALA295` instead of `A:PHE295`), `validate-config` prints `Error: ...`, emits `DOCK2MD_OUTCOME: reported_failure exit_code=1`, and exits `1` before any compute starts.
+
+---
+
+## Step 4: Run Live PLIP 3.0.0 Interactions & Ranking
+
+Execute the validated config:
+
+```bash title="Reconstruct poses 1–3, run PLIP 3.0.0, rank, and record provenance"
 dock2md interactions --config workflow_existing_docking.yaml
 ```
 
-→ [Try `workflow_existing_docking.yaml` + live PLIP in 3D](/playground/existing-docking/)
-
-## 5. Run a Full Library Workflow or MD Simulation
-
-```bash
-# End-to-end docking + reconstruction + PLIP + ranking
-dock2md run --config workflow.yaml
-
-# Run GROMACS MD on the bundled T4 Lysozyme example
-dock2md md run examples/protein-ligand-basic/amber/project.yaml
-
-# Or launch MD directly on your own verified complex
-dock2md md run --complex complex.pdb --ligand ligand.sdf --forcefield gaff2 --time 100
+```text title="Resulting output directory"
+output/
+├── complexes/
+│   ├── donepezil_pose1_complex.pdb
+│   ├── donepezil_pose2_complex.pdb
+│   └── donepezil_pose3_complex.pdb
+├── interactions.csv              # one row per PLIP contact (type, residue, distance, angle)
+├── interactions.summary.csv      # one row per pose (status, score, contact count, failure stage)
+├── interactions.coordinates.csv  # 3D contact coordinates for viewers and pharmacophores
+├── final_ranking.csv             # compound ranking + per-metric values
+├── run_manifest.json             # machine-readable funnel counts, config, and dependency versions
+├── PROVENANCE.md                 # human-readable Methods summary
+└── CITATION.txt                  # invoked tools, detected versions, and project homepages
 ```
+
+→ **[Try Steps 3–4 live in 3D (GUI ranking configurator + live PLIP 3.0.0 up to 150 poses)](/playground/existing-docking/)**
+
+---
+
+## Where to Go Next
+
+- **Understand the safety model:** Read [Authority Separation & Gates](/concepts/authority-separation/) (3-minute read) and [Refusal Contracts & Provenance](/concepts/refusal-contracts/).
+- **Run full docking + library screening:** Go to [Full Screening & ML Dataset Export](/workflows/full-screening/).
+- **Take a verified complex into GROMACS MD:** Follow [Docking Pose to GROMACS MD](/tutorials/docking-to-gromacs-md/), or run the bundled T4 Lysozyme example (`dock2md md run examples/protein-ligand-basic/amber/project.yaml`).

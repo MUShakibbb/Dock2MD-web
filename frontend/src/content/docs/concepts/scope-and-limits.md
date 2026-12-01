@@ -1,19 +1,43 @@
 ---
 title: Scope & Honest Limits
-description: Explicit boundaries of what Dock2MD guarantees and what it deliberately leaves to the researcher.
+description: A 30-second decision table showing what Dock2MD guarantees, what is experimental, and what belongs in an upstream or specialist tool.
 ---
 
-Dock2MD documents its scope boundaries upfront rather than silently making undocumented scientific assumptions.
+Dock2MD states its scientific and engineering boundaries upfront so you know in 30 seconds whether it fits your target — and which upstream tool to pair it with when a step is deliberately out of scope.
 
-## Explicit Boundaries (`v0.5.0` / `v0.5.1`)
+## 30-Second Decision Table
 
-1. **No automated pH/tautomer prediction:** The reconstructed ligand keeps the **exact protonation state and formal charge** of the reference file (`-l`) you supply. Prepare your biologically relevant microstate upstream (e.g., via `dimorphite_dl`, Epik, or OpenEye) before passing `-l`.
-2. **Stereochemical gate coverage:** Checks tetrahedral (`R/S`) centres, `E/Z` double bonds, and stereogenic explicit hydrogens on the reference-chemistry path (`-l`). Non-RDKit-SMILES chirality (allenes, P(III), spiro-borates, atropisomers) is outside gate scope.
-3. **Native-chemistry engines without `-l`:** Poses from `rDock` or `GOLD` built *without* a separate reference skip atom-mapping and stereo checking because their chemistry is read directly from the pose file. Supply the original docked molecule via `-l` to enforce the stereo gate.
-4. **Metal sites, membranes, nucleic acids & covalent ligands:** Metal coordination sites are detected and refused by default (or explicitly acknowledged), not parameterized. Membrane bilayers, nucleic-acid receptors, covalent inhibitors, and binding free-energy calculations (FEP/TI/MM-PBSA) are out of scope.
-5. **Open Babel version sensitivity:** Dock2MD pins **`openbabel=3.1.1`** in its Conda environment files (`environment.yml`). Unpinned `3.2.1` builds can diverge structurally from `3.1.1` (`67/627` structural differences observed in audit) and are flagged by `dock2md doctor`.
-6. **MD Protocol v1 vs. Experimental v2 & OpenMM:**
-   - **MD Protocol v1** (validated, frozen default) uses unrestrained equilibration and evidence-backed cutoffs; every corpus trajectory rests on v1 provenance.
-   - **MD Protocol v2** (restrained equilibration) and **OpenMM** backend exist as **experimental** opt-ins and are not default.
-7. **Ranking is explainable, not claimed to beat every ML scorer:** Across 20 evaluable DEKOIS 2.0 targets, untuned interaction blending gave no Bonferroni-significant enrichment gain over standalone docking/ECFP4. Dock2MD claims **transparent, auditable, constraint-driven triage** — not superior virtual-screening AUC.
-8. **OS Support:** Linux `x86_64` and Windows WSL2 are primary production platforms; native macOS (`arm64`) and native Windows CLI support landed as **experimental** in `v0.5.1` (full GROMACS/ACPYPE/PLIP production MD still targets Linux/WSL2/Colab).
+| Domain / Requirement | Status | What Dock2MD Does | Recommended Companion / Alternative |
+|---|---|---|---|
+| **Non-covalent small-molecule ligands** (Vina, Smina, GNINA, AD4, rDock, Glide/GOLD read-only) | **In Scope** | Full authority-separated reconstruction, PLIP 3.0.0 profiling, ranking, and GROMACS Protocol v1 MD | — |
+| **Tetrahedral (`R/S`), `E/Z`, and explicit stereogenic-H verification** | **In Scope** (on `-l` path) | Refuses inversions (`ChiralInversionError`), planar/twisted ambiguity, and wrong-face H (`< 1.6 Å`) | For `rDock`/`GOLD`, pass `-l` explicitly to enable the gate |
+| **Exotic stereochemistry** (allenes, P(III), spiro-borates, atropisomers) | **Out of Scope** | Not judged by the RDKit SMILES-based stereo gate | Inspect manually or validate with specialist stereochemistry tooling |
+| **Ligand protonation, pKa & tautomer enumeration** | **Out of Scope (by design)** | Preserves the **exact** protonation state and formal charge of your `-l` reference without mutating it | Prepare target microstates upstream with `dimorphite_dl`, Schrödinger Epik, or OpenEye QUACPAC |
+| **Receptor preparation** (missing loops, His tautomerization, altlocs, water curation) | **Out of Scope (by design)** | Consumes your prepared receptor unchanged; refuses backbone gaps and records altloc conformer `A` | Prepare upstream with Protein Preparation Wizard, PDBFixer, or ChimeraX Dock Prep *(see caution below)* |
+| **Metalloproteins & metal coordination sites** | **Detected, Not Modeled** | Detects coordination sites and refuses by default (`MetalCoordinationError`), or logs an explicit `acknowledge` override | Parameterize bonded metal centres externally (`MCPB.py`, CHARMM-GUI, or QM/MM) |
+| **Covalent ligands** | **Out of Scope** | Refuses ligand–protein contacts within `1.15 × Σr_cov` instead of extracting them as free ligands | Use covalent docking / covalent MD pipelines |
+| **Membrane bilayers & nucleic-acid receptors** | **Out of Scope** | Refuses membrane pressure-coupling requests (`ExecutionPolicyError`) and unsupported nucleic residues (`UnsupportedResidueError`) | CHARMM-GUI Membrane Builder, AMBER nucleic force fields |
+| **Binding free-energy calculations (FEP / TI / MM-PBSA)** | **Out of Scope** | Produces reproducible MD trajectories and contact persistence only | OpenFE, `pmx`, `gmx_MMPBSA` |
+| **MD Protocol v2 (restrained eq) & OpenMM backend** | **Experimental** | Opt-in only; **Protocol v1 + GROMACS** remains the validated, frozen default | Use GROMACS Protocol v1 for production provenance |
+| **Virtual-screening enrichment superiority** | **Not Claimed** | Provides transparent, multi-metric, constraint-driven triage (`final_ranking.csv`); untuned interaction blending showed no Bonferroni-significant uplift over standalone docking/ECFP4 across 20 DEKOIS 2.0 targets | Use Dock2MD for auditable active-site constraints, not black-box AUC tuning |
+| **Operating systems** | **Linux / WSL2 primary** | Native macOS (`arm64`) and native Windows CLI are **experimental (`v0.5.1`)**; full GROMACS + ACPYPE + PLIP MD targets Linux/WSL2 | Use WSL2 Ubuntu on Windows or [Google Colab](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb) |
+
+:::caution[Watch ChimeraX Dock Prep defaults]
+ChimeraX/Chimera Dock Prep deletes metal ions (`delIons: true`) and collapses alternate locations (`delAltLocs: true`) by default. Dock2MD cannot restore a metal ion that was stripped upstream — inspect your prepared receptor before running `dock2md`.
+:::
+
+---
+
+## Choices Dock2MD Makes Automatically (Logged, Never Silent)
+
+Where Dock2MD does make an automatic choice rather than refusing, it logs the choice explicitly:
+
+1. **Alternate-location residues (`altloc`):** Receptor preparation during `run`/`dock` selects conformer `A` and records every affected residue and occupancy under `run_stage.receptor_preparation.altloc` in `run_manifest.json`.
+2. **Ranking weight renormalization:** Disabling a metric redistributes its weight across the remaining enabled metrics and prints the effective weights in the `Ranking:` log line. A warning appears only if all listed metrics are enabled and their weights do not sum to `1.0`.
+3. **Best-effort version capture:** Dependency version detection never aborts a completed run; an unprobeable version is recorded explicitly as `"unknown"` rather than guessed.
+4. **Open Babel version sensitivity (`3.1.1` vs. `3.2.1`):** Conda-forge `openbabel=3.1.1` is pinned in `environment.yml`. Empirical audits (`EV-BENCH-232`) found `openbabel=3.2.1` diverges on `67/512` coordinate-only PDBs (`0/115` with `CONECT` records) and `2/9` MD trajectory systems. `dock2md doctor` flags `3.2.1` as `[DIFFERS]` and `run_manifest.json` records the exact backend used.
+
+## Next Steps
+
+- Ready to set up your environment? Go to [Installation](/getting-started/installation/).
+- Compare Dock2MD directly against Open Babel, Meeko, PoseBusters, StreaMD, and AMIA in [Tool Comparison & FAQ](/reference/comparison-and-faq/).

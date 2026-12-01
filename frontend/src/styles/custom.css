@@ -4,66 +4,370 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
+/* ==========================================================================
+   Scientific & Technical Design System (Ink on Lab Paper + Deep Lab Slate)
+   ========================================================================== */
+:root,
+:root[data-theme='dark'] {
+  --paper: #0e1218;
+  --surface: #141a22;
+  --raised: #1a212b;
+  --rule: #262e39;
+  --rule-strong: #3a4553;
+  --ink: #e6e9ee;
+  --ink-2: #a3adbb;
+  --ink-3: #7a8696;
+  --accent: #8fa2ff;
+  --accent-hover: #a8b7ff;
+  --accent-ink: #0e1218;
+  --accent-wash: #1b2140;
+  --ok: #5cc38d;
+  --ok-wash: rgba(92, 195, 141, 0.12);
+  --refused: #ff7b72;
+  --refused-wash: rgba(255, 123, 114, 0.12);
+  --warn: #e3b341;
+  --warn-wash: rgba(227, 179, 65, 0.12);
+
+  /* YAML / CSV Editor tokens (GitHub Dark harmonious) */
+  --code-bg: #11161d;
+  --code-gutter: #161c24;
+  --code-border: #2a3340;
+  --code-ink: #e6edf3;
+  --code-muted: #8b949e;
+  --code-key: #7ee787;
+  --code-str: #a5d6ff;
+  --code-num: #79c0ff;
+  --code-num-bg: rgba(121, 192, 255, 0.14);
+  --code-res: #d2a8ff;
+  --code-res-bg: rgba(210, 168, 255, 0.14);
+  --code-opt: #ffa657;
+  --code-opt-bg: rgba(255, 166, 87, 0.14);
+  --code-bool-t: #56d364;
+  --code-bool-t-bg: rgba(86, 211, 100, 0.14);
+  --code-bool-f: #ff7b72;
+  --code-bool-f-bg: rgba(255, 123, 114, 0.15);
+  --code-flash: rgba(227, 179, 65, 0.22);
+}
+
+:root[data-theme='light'] {
+  --paper: #fbfaf7;
+  --surface: #ffffff;
+  --raised: #f3f1ea;
+  --rule: #ddd9ce;
+  --rule-strong: #b9b4a5;
+  --ink: #14181f;
+  --ink-2: #4a5260;
+  --ink-3: #6b7380;
+  --accent: #2a3bcb;
+  --accent-hover: #1f2ea8;
+  --accent-ink: #ffffff;
+  --accent-wash: #e8eafb;
+  --ok: #1e7b4f;
+  --ok-wash: #ebf7f0;
+  --refused: #b3261e;
+  --refused-wash: #fdf0ef;
+  --warn: #8a5a00;
+  --warn-wash: #fef7e6;
+
+  /* YAML / CSV Editor tokens (Crisp pure-white GitHub Light) */
+  --code-bg: #ffffff;
+  --code-gutter: #f6f8fa;
+  --code-border: #d0d7de;
+  --code-ink: #24292f;
+  --code-muted: #6e7781;
+  --code-key: #116329;
+  --code-str: #0a3069;
+  --code-num: #0550ae;
+  --code-num-bg: #ddf4ff;
+  --code-res: #8250df;
+  --code-res-bg: #fbefff;
+  --code-opt: #953800;
+  --code-opt-bg: #fff8c5;
+  --code-bool-t: #1a7f37;
+  --code-bool-t-bg: #dafbe1;
+  --code-bool-f: #cf222e;
+  --code-bool-f-bg: #ffebe9;
+  --code-flash: #fff8c5;
+}
+
+/* Scientific interaction colours: strictly viewer, legend, and PLIP chips */
+:root {
+  --ix-hbond: #2f6fde;
+  --ix-hydrophobic: #b47b19;
+  --ix-pistack: #2e8b57;
+  --ix-pication: #8250df;
+  --ix-salt: #c84b31;
+  --ix-halogen: #008b8b;
+  --ix-water: #3a9bdc;
+  --ix-metal: #6366f1;
+
+  --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans-ui: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono-ui: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Starlight mappings */
+  --sl-color-bg: var(--paper);
+  --sl-color-bg-nav: var(--paper);
+  --sl-color-bg-sidebar: var(--paper);
+  --sl-color-bg-inline-code: var(--raised);
+  --sl-color-text: var(--ink);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-accent-low: var(--accent-wash);
+  --sl-color-hairline: var(--rule);
+  --sl-color-hairline-light: var(--rule);
+  --sl-color-hairline-shade: var(--rule);
+  --sl-font: var(--font-sans-ui);
+  --sl-font-mono: var(--font-mono-ui);
+  --sl-content-width: 48rem;
+  --sl-text-body: 1rem;
+  --sl-nav-height: 3.35rem;
+}
+
 @theme {
-  /* Scientific teal-slate palette matching Dock2MD manuscript figures */
-  --color-accent-200: #99f6e4;
-  --color-accent-600: #0f766e;
-  --color-accent-900: #134e4a;
-  --color-accent-950: #042f2e;
-  --color-gray-100: #f1f5f9;
-  --color-gray-200: #e2e8f0;
-  --color-gray-300: #cbd5e1;
-  --color-gray-400: #94a3b8;
-  --color-gray-500: #64748b;
-  --color-gray-700: #334155;
-  --color-gray-800: #1e293b;
-  --color-gray-900: #0f172a;
-  --color-gray-950: #020617;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Custom full-bleed playground page container inside Starlight */
-.d2m-playground-shell {
-  max-width: 1360px;
+/* ==========================================================================
+   Editorial Typography & Documentation Rhythm
+   ========================================================================== */
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.d2m-serif,
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+main h1[id='_top'] {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.sl-markdown-content h2 {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.25rem;
+  margin-top: 2.5rem;
+}
+
+.sl-markdown-content p,
+.sl-markdown-content li {
+  color: var(--ink-2);
+  line-height: 1.68;
+}
+
+.sl-markdown-content strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sl-markdown-content code:not(pre code) {
+  font-family: var(--font-mono-ui);
+  font-size: 0.875em;
+  background-color: var(--raised);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 0.1rem 0.32rem;
+  color: var(--ink);
+}
+
+.sl-markdown-content table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.sl-markdown-content th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule-strong);
+  padding: 0.55rem 0.75rem;
+  background: transparent;
+}
+
+.sl-markdown-content td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.55rem 0.75rem;
+  color: var(--ink-2);
+  vertical-align: top;
+}
+
+/* Docs callout blocks: left 3px outcome bar, zero noisy icon boxes */
+.d2m-callout {
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  padding: 0.9rem 1.1rem;
+  margin: 1.4rem 0;
+  border-radius: 2px;
+}
+
+.d2m-callout-refusal {
+  border-left-color: var(--refused);
+}
+
+.d2m-callout-limit {
+  border-left-color: var(--warn);
+}
+
+.d2m-callout-label {
+  display: block;
+  font-family: var(--font-mono-ui);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 0.35rem;
+  color: var(--ink);
+}
+
+/* ==========================================================================
+   Shared Layout Shells & Publication Primitives
+   ========================================================================== */
+.d2m-home-shell {
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 4rem;
+  padding: 2rem 1.25rem 5rem;
 }
 
+.d2m-playground-shell {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 4rem;
+}
+
+.d2m-panel {
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+/* Legacy alias mapped cleanly to .d2m-panel */
 .d2m-card {
-  border-radius: 0.85rem;
-  border: 1px solid var(--sl-color-hairline-light, #e2e8f0);
-  background: var(--sl-color-bg-nav, #ffffff);
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
 }
 
-:root[data-theme='dark'] .d2m-card {
-  border-color: rgba(148, 163, 184, 0.2);
-  background: rgba(15, 23, 42, 0.72);
+.num {
+  font-family: var(--font-mono-ui);
+  font-variant-numeric: tabular-nums slashed-zero;
+  text-align: right;
 }
 
-/* Keep Starlight's global button rules from painting grey fills onto transparent secondary buttons */
-.d2m-playground-shell button:not([class*='bg-']) {
+.d2m-mono {
+  font-family: var(--font-mono-ui);
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* Booktabs publication table */
+.d2m-booktabs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.d2m-booktabs thead th {
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--rule-strong);
+  padding: 0.65rem 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+}
+
+.d2m-booktabs tbody td {
+  border-bottom: 1px solid var(--rule);
+  padding: 0.65rem 0.75rem;
+  color: var(--ink-2);
+}
+
+.d2m-booktabs tbody tr:last-child td {
+  border-bottom: 2px solid var(--ink);
+}
+
+/* Keep Starlight global button rules from painting grey fills onto transparent buttons */
+.d2m-playground-shell button:not([class*='bg-']):not([style*='background']),
+.d2m-home-shell button:not([class*='bg-']):not([style*='background']) {
   background-color: transparent;
 }
 
-.d2m-playground-shell button {
+.d2m-playground-shell button,
+.d2m-home-shell button {
   cursor: pointer;
 }
 
-/* Crisp custom scrollbars for YAML editors & logs */
+.d2m-btn-primary {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.d2m-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.d2m-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.d2m-btn-secondary {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.d2m-btn-secondary:hover:not(:disabled) {
+  background-color: var(--raised);
+}
+
+.d2m-input {
+  background-color: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  font-size: 0.8125rem;
+  min-height: 32px;
+  padding: 0.35rem 0.55rem;
+}
+
+.d2m-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Crisp custom scrollbars for code & tables */
 .d2m-code-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 .d2m-code-scroll::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
-  border-radius: 9999px;
+  background: var(--rule-strong);
+  border-radius: 2px;
 }
 
-/* GitHub-Light interactive YAML editor overlay (pixel-exact metrics across pre & textarea) */
+/* Interactive YAML / CSV editor overlay (pixel-exact metrics across pre & textarea) */
 .d2m-gh-editor-layer {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono-ui);
   font-size: 12px;
   line-height: 20px;
   letter-spacing: 0;
@@ -76,7 +380,7 @@
 .d2m-gh-textarea {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
-  caret-color: #0969da !important;
+  caret-color: var(--accent) !important;
   background: transparent !important;
   resize: none;
   outline: none !important;
@@ -84,7 +388,7 @@
 }
 
 .d2m-gh-textarea::selection {
-  background: rgba(9, 105, 218, 0.22);
+  background: rgba(42, 59, 203, 0.22);
   color: transparent;
   -webkit-text-fill-color: transparent;
 }

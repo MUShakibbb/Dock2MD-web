@@ -1,40 +1,70 @@
 ---
 title: Authority Separation & Realised-Geometry Gates
-description: Why Dock2MD never guesses bond orders from 3D coordinates, and how its stereochemical and explicit-hydrogen gates stop silent corruption.
+description: A 3-minute mental model of how Dock2MD separates pose coordinates from reference chemistry and checks realised 3D geometry before writing to disk.
 ---
 
-## The Silent-Corruption Problem in Docking → MD Hand-Offs
+Every structure-based pipeline moves ligands across format boundaries that drop chemical information. A Vina/Smina/GNINA `.pdbqt` keeps 3D coordinates and AutoDock atom types, but discards bond orders, aromaticity, and formal charges.
 
-Most structure-based pipelines hand ligands across formats that discard chemistry:
+## Before vs. After: Geometry Guessing vs. Authority Separation
 
-- **Vina / Smina / GNINA `.pdbqt`** drops bond orders, aromaticity, and formal charges (keeping only AutoDock atom types and polar hydrogens).
-- **Plain `.pdb` complexes** omit reliable bond multiplicities and explicit hydrogens.
-- Conventional converters (`obabel`, unguarded template assignment) either infer bond orders from 3D bond lengths or silently overwrite stereochemical tags without checking the **actual 3D coordinates written to disk**.
+```text title="Without Dock2MD — geometry guessing (silent corruption)"
+  docked pose (.pdbqt / .pdb)
+          │
+          ▼  obabel / unguarded template
+  guess bond orders & H from 3D bond lengths
+          │
+          ▼  no realised-3D stereo or H-face check
+  PLIP / ACPYPE / GROMACS ──▶ exit 0 on wrong isomer, charge, or H-face
+```
 
-When that silently fails, downstream tools (`PLIP`, `ACPYPE`, `GROMACS`) do **not** crash — they happily finish with exit code `0` on the wrong stereoisomer, wrong protonation state, or wrong-face explicit hydrogen.
+```text title="With Dock2MD — strict authority separation (fail-loud)"
+  Coordinate Authority                  Chemistry Authority
+  (pose .pdbqt / .pdb / .dlg)           (reference -l .sdf / .mol2)
+   • 3D heavy-atom (x, y, z)             • molecular graph & bond orders
+   • NEVER decides bond orders           • formal charge & protonation
+   • NEVER decides charge/stereo         • declared R/S and E/Z stereo
+             │                                     │
+             └──────────────┬──────────────────────┘
+                            ▼
+             1. Heavy-atom graph mapping & coordinate transfer
+             2. Explicit-H rebuild + heavy-atom-fixed MMFF optimization
+             3. Realised-3D gates (R/S, E/Z, explicit-H face & bond length)
+                            │
+               ┌────────────┴────────────┐
+               ▼                         ▼
+         PASS (exit 0)            CONTRADICTION (exit 1)
+         write .sdf / .pdb        typed refusal, nothing written
+```
 
-## How Authority Separation Works
+## The Two-Authority Contract
 
-Dock2MD splits every reconstruction into **two strictly separated authorities**:
-
-| Authority | Source File | Controls | Never Controls |
+| Authority | Source | Controls | Never Controls |
 |---|---|---|---|
-| **Coordinate Authority** | Pose (`.pdbqt`, `.pdb`, `.sdf`, `.dlg`) | 3D heavy-atom `(x, y, z)` positions | Bond orders, formal charges, tautomer/protonation state |
-| **Chemistry Authority** | Reference ligand (`-l`, `.sdf`/`.mol2`) | Molecular graph, bond orders, formal charge, protonation, declared stereocentres (`R/S`, `E/Z`) | Docked 3D coordinates |
+| **Coordinate Authority** | Pose (`-d` `.pdbqt`/`.dlg`/`.sdf` or `-c` `.pdb`) | 3D heavy-atom `(x, y, z)` positions | Bond orders, aromaticity, formal charge, protonation, stereochemical tags |
+| **Chemistry Authority** | Reference ligand (`-l` `.sdf`/`.mol`/`.mol2`, or Meeko `.pdbqt` with `REMARK SMILES`) | Connectivity, bond multiplicities, formal charges, exact microstate, declared `R/S` & `E/Z` | Docked 3D coordinates |
 
-### Step-by-Step Reconstruction Pipeline
+## What Runs Inside the Four-Step Pipeline
 
-1. **Graph & Atom Mapping:** Maps pose heavy atoms onto the reference molecular graph (via atom-name matching or subgraph isomorphism, handling symmetric automorphisms safely).
-2. **Coordinate Transfer:** Copies exact 3D heavy-atom positions from the pose onto the reference topology.
-3. **Explicit-Hydrogen Placement & MMFF Optimization:** Adds explicit hydrogens matching the reference's exact protonation state and optimizes hydrogen coordinates while restraining heavy atoms.
-4. **Realised-Geometry Verification Gates (Fail-Loud):**
-   - **Tetrahedral (`R/S`) & Double-Bond (`E/Z`) Gate:** Reads stereochemistry directly from the **realised 3D output coordinates** and compares every declared stereocentre against the reference. Contradictions raise `ChiralInversionError`; near-planar centres (`|v_norm| < 0.10`) or twisted double bonds (`60°–120°`) raise `StereochemicalAmbiguityError`.
-   - **Explicit Stereogenic-H Face Gate (`verify_hydrogen_geometry`):** Verifies that explicit hydrogens on tetrahedral stereocentres sit on the chemically correct face — closing a silent wrong-face-H defect (`39.61%` across pre-fix DEKOIS Vina builds) that H-stripping guards and default PoseBusters (`ignore_hydrogens=True`) miss completely.
+1. **Graph mapping:** Maps pose heavy atoms onto the reference molecular graph (atom-name match or substructure isomorphism, handling symmetric automorphisms safely). Missing heavy atoms or element mismatches raise `MissingHeavyAtomError` / `AtomMismatchError`.
+2. **Coordinate transfer:** Copies exact heavy-atom `(x, y, z)` coordinates from the pose onto the reference topology.
+3. **Explicit-H rebuild & restrained optimization:** Rebuilds explicit hydrogens geometrically on every mapped heavy atom (preserving prochiral `CH2`/`NH2` side assignments from the reference), then optimizes H positions with MMFF while fixing heavy atoms (`UFF` fallback is refused on bonded transition/post-transition/alkaline-earth metals).
+4. **Realised-geometry gates:** Checks the **actual 3D coordinates about to be written**, never just metadata tags:
 
-## Measured Evidence (`v0.5.0`)
+| Gate | Exact Condition Checked (`chemistry.py`) | Refusal Exception |
+|---|---|---|
+| **Tetrahedral `R/S` & `E/Z` gate** | Realised 3D configuration contradicts any declared chiral centre or `E/Z` double bond (up to graph symmetry) | `ChiralInversionError` |
+| **Stereochemical ambiguity gate** | Near-planar tetrahedral centre (`\|v_norm\| < 0.10`) or twisted double bond (`60° < \|torsion\| < 120°`) | `StereochemicalAmbiguityError` |
+| **Explicit-H face & bond gate** (`verify_hydrogen_geometry`) | Any explicit H closer than `1.6 Å` to a non-bonded heavy atom (wrong-face H inside the tripod) or X–H bond outside `0.9–1.45 Å` | `CoordinateTransferError` |
 
-- **Reference-Discrepancy Registry (`N = 138`):** Pre-gate tag checks passed 11 wrong-isomer outputs and 1 geometrically inconsistent output with exit code `0`; the realised-geometry gate refused **12 / 12**.
-- **Large-Scale Inversion Stress Test (`5,371` CLI runs):** Refused **3,026 / 3,026** synthetic inversions (`704` docked + `2,322` crystal) with **0 / 2,339** stereochemical false positives.
-- **Explicit-H Audit (`8,795` DEKOIS + `460` Pop B builds):** Cut wrong-face explicit hydrogens to **0 / 4,183** (`0.00%`) and **0 / 447**.
+:::note[Why the explicit-H face gate matters]
+Heavy-atom stereo checks and default PoseBusters (`ignore_hydrogens=True`) strip hydrogens before judging geometry, missing wrong-face explicit hydrogens placed on tetrahedral stereocentres. In Dock2MD's `v0.5.0` audits, enforcing `verify_hydrogen_geometry` cut wrong-face explicit hydrogens to `0.00%` (`0/4,183` DEKOIS Vina builds; `0/447` wwPDB Pop B builds), alongside `3,026 / 3,026` synthetic stereochemical inversions refused. See [Benchmarks & Citation](/reference/benchmarks/) for the full evidence table.
+:::
 
-→ **[Test an inverted enantiomer yourself in Playground 1](/playground/reconstruct/)**
+:::caution[Native-chemistry formats without `-l`]
+Poses from `rDock`/`rxDock` or `GOLD` carry native bond tables, so building them **without** `-l` skips atom mapping, coordinate transfer, and the stereochemical gate (only hydrogen optimization runs, because stereo is read from the pose itself). Always pass the docked input molecule via `-l` when you want the stereo gate enforced.
+:::
+
+## Next Steps
+
+- See how refusals are structured for scripts and AI agents in [Refusal Contracts & Provenance](/concepts/refusal-contracts/).
+- Test an inverted enantiomer live in [Workbench 1: Ligand Reconstruction](/playground/reconstruct/).

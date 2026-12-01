@@ -1,15 +1,22 @@
 ---
 title: Step-by-Step From Docked Pose to Verified GROMACS MD
-description: Complete tutorial taking an AutoDock Vina/GNINA docked pose and receptor PDB through chemistry-preserving complex building, pre-MD receptor gates, and reproducible GROMACS molecular dynamics.
+description: Sequential lab taking a Vina PDBQT pose through build --mode md, pre-MD receptor/clash/metal gates, GROMACS Protocol v1 simulation, resume, and comparison plotting.
 ---
 
-This tutorial walks through the exact path from a docked `.pdbqt` pose to a reproducible GROMACS molecular dynamics trajectory without silent chemistry or receptor defects.
+This lab takes one docked `.pdbqt` pose and a prepared receptor PDB all the way through chemistry-verified complex generation, pre-MD integrity checks, GROMACS Protocol v1 production MD, live progress tracking, and trajectory plotting.
 
-## Step 1: Build a Verified Complex (`dock2md build`)
+## Prerequisites
 
-Combine your receptor `.pdb`, your docked pose `.pdbqt`, and your reference ligand `.sdf` in `--mode md`:
+- Verified MD environment (`dock2md doctor --profile md-gromacs` — checks RDKit, PLIP 3.0.0, Open Babel 3.1.1, MDAnalysis, `acpype`, and `gmx`)
+- `receptor.pdb`, `docking/donepezil.pdbqt`, and `ligands/donepezil_ref.sdf` *(or run the bundled T4 Lysozyme example directly via `dock2md md run examples/protein-ligand-basic/amber/project.yaml`)*
 
-```bash
+---
+
+## Step 1: Build a Verified Complex (`build --mode md`)
+
+Combine the receptor, pose 1, and reference chemistry in strict MD mode:
+
+```bash title="Assemble receptor + chemistry-verified explicit-H ligand"
 dock2md build \
   -r receptor.pdb \
   -d docking/donepezil.pdbqt \
@@ -19,51 +26,126 @@ dock2md build \
   -o complex_out/
 ```
 
-Why `--mode md`?
-- If `-l` is missing, `--mode md` **refuses immediately** rather than falling back to bondless visualization mode.
-- The resulting `complex_out/donepezil_pose1_complex.pdb` merges the receptor with the chemistry-verified, explicit-H ligand.
+Expected artifact: `complex_out/donepezil_pose1_complex.pdb`. Because `--mode md` is explicit, omitting `-l` (when no colocated reference exists) refuses immediately instead of falling back to heavy-atom visualization mode.
 
-→ **[Test `dock2md build` live in 3D](/playground/complex/)**
+→ **[Test Step 1 live in 3D](/playground/complex/)**
 
-## Step 2: Run Pre-MD Integrity Gates Automatically
+## Step 2: Initialize and Edit `md_standard.yaml`
 
-Before `gmx pdb2gmx` or `ACPYPE` ever runs, `dock2md md prepare` / `dock2md md run` enforces **Surface 3 pre-MD contracts** that catch the exact failure modes unguarded GROMACS tutorials pass silently:
+Copy the shipped Protocol v1 GAFF2/AMBER template into your working folder:
 
-| Pre-MD Gate | What It Catches | Action |
-|---|---|---|
-| `NEG-001` | Bondless pose with no reference chemistry | Named refusal |
-| `NEG-003` | Missing backbone chain gap in receptor | Named refusal (prevents artificial long peptide bond) |
-| `NEG-004` | Covalent protein–ligand contact (`< 1.9 Å`) | Named refusal (covalent ligands out of non-covalent MD scope) |
-| `NEG-005` | Non-standard residues (e.g., selenomethionine `MSE`) | Named refusal with clean suggestion |
-| `NEG-006` | Unsupported metal ions (`Mo`, unparameterized cofactors) | Named refusal unless explicitly acknowledged |
-| `X1` / `X2` / `X3` | Severe ligand–protein steric clash (`~2.0 Å`), stretched ligand bonds, missing side-chain atoms | Named refusal |
+```bash title="Copy runnable MD config template"
+dock2md md init --template standard
+```
 
-Across 26 Astex Diverse controls × 10 injected single-fault classes, Dock2MD stopped **190 / 190** faulty inputs cleanly while unguarded tutorial scripts silently ran 5/10 fault classes.
+Edit `input.complex` and `protocol.production` in `md_standard.yaml`:
 
-## Step 3: Initialize & Validate Your MD YAML
+```yaml title="md_standard.yaml (key fields to edit)"
+engine: gromacs
 
-Create a reproducible AMBER/GAFF2 (Protocol v1) or CHARMM36/CGenFF configuration from Dock2MD's shipped templates (`md_standard.yaml`, `md_apo.yaml`, `md_charmm.yaml`):
+force_field:
+  gaff2:
+    enabled: true
 
-```bash
-# Validate your MD configuration upfront (<1 second)
+input:
+  complex:
+    enabled: true
+    file: complex_out/donepezil_pose1_complex.pdb
+    reference: ligands/donepezil_ref.sdf
+    resname: null          # auto-detects the non-protein ligand
+
+protocol:
+  version: v1              # frozen, validated default
+  production:
+    length_ns: 10.0
+
+output:
+  workspace: run_output
+```
+
+## Step 3: Preflight-Validate the Config (`<1 s`)
+
+```bash title="Catch typos and incompatible settings before touching GROMACS"
 dock2md validate-config --kind md md_standard.yaml
 ```
 
-## Step 4: Launch Crash-Safe Production MD
-
-```bash
-# Run from a validated YAML (recommended for publications)
-dock2md md run md_standard.yaml
-
-# Or run directly on a verified complex + reference ligand
-dock2md md run \
-  --complex complex_out/donepezil_pose1_complex.pdb \
-  --ligand ligands/donepezil_ref.sdf \
-  --forcefield gaff2 \
-  --time 100
+```text title="Expected output (exit code 0)"
+OK: 'md_standard.yaml' is a valid md config.
 ```
 
-### What Gets Recorded Automatically
-- **Crash-safe checkpoints:** Interrupted runs (`SIGINT` / `SIGKILL` / HPC wall-time limits) resume cleanly from the last completed stage via `dock2md md run` without overwriting completed stages.
-- **Provenance bundle:** `run_manifest.json`, `PROVENANCE.md` (ready-to-edit Methods text), and `CITATION.txt` listing exact versions of GROMACS, ACPYPE, RDKit, and force-field parameters used.
-- **No GPU locally?** Launch the same workflow on a free T4 GPU via **[Google Colab (`colab/dock2md.ipynb`)](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb)** (~92.7 ns/day measured on T4).
+## Step 4: Run Pre-MD Gates & Parameterization Only (`md prepare`)
+
+Before committing compute hours, run parameterization (`ACPYPE/GAFF2`), pre-MD integrity checks, solvation, and ionization without launching `gmx mdrun`:
+
+```bash title="Prepare topology & exercise Surface 3 integrity gates"
+dock2md md prepare md_standard.yaml
+```
+
+`md prepare` stops with a typed refusal (exit `1`) if any Surface 3 contract fails:
+
+| Pre-MD Gate | What It Refuses | Exception Class |
+|---|---|---|
+| Backbone chain gap | Missing receptor residues (`REMARK 465`) that `pdb2gmx` would stretch into a fake bond | `PreparationError` |
+| Covalent contact | Ligand–protein heavy-atom distance `< 1.15 × Σr_cov` without `LINK` | `ComplexPreparationError` |
+| Severe steric clash | Non-covalent ligand–protein overlap `< 0.75 × (r_vdW_1 + r_vdW_2)` | `StericClashError` |
+| Unsupported residues / metals | `MSE` selenomethionine, DNA/lipids, or unmodeled metal coordination sites | `UnsupportedResidueError` / `MetalCoordinationError` |
+
+When clean, `md prepare` writes the solvated, neutralized coordinates and merged topology to `run_output/prep/`.
+
+## Step 5: Run Production MD, Monitor Progress & Resume
+
+Launch the full workflow (EM → NVT → NPT → Production → Trajectory Analysis) with your host thread count on the CLI:
+
+```bash title="Run full MD workflow (or pass --resume after interruption)"
+dock2md md run md_standard.yaml --threads 8 --device auto
+```
+
+In a second terminal, inspect live read-only stage progress and ETA by pointing `md progress` at the **workspace directory** (not the YAML file):
+
+```bash title="Live stage progress (read-only)"
+dock2md md progress run_output/
+```
+
+If interrupted (`Ctrl-C`, `SIGTERM`, or HPC wall-time limit), continue cleanly from the last completed stage recorded in `run_output/md.ledger.csv`:
+
+```bash title="Crash-safe resume"
+dock2md md run md_standard.yaml --resume --threads 8
+```
+
+*(Prefer a one-liner without editing YAML? Run `dock2md md run --complex complex_out/donepezil_pose1_complex.pdb --ligand ligands/donepezil_ref.sdf --forcefield gaff2 --time 100 --threads 8`.)*
+
+## Step 6: Inspect Outputs & Plot Comparisons
+
+```text title="Completed workspace"
+run_output/
+├── param/             # ACPYPE/GAFF2 ligand parameters
+├── prep/              # merged topology (.top) + solvated/neutralized .gro
+├── sim/               # EM, NVT, NPT, production .mdp/.tpr/.log/.xtc/.edr/.cpt
+├── analysis/
+│   ├── rmsd.csv       # backbone RMSD (+ ligand_rmsd.csv, rmsf.csv, sasa.csv, ...)
+│   ├── figures/       # per-run plots
+│   └── report.md      # human-readable trajectory summary
+├── md.ledger.csv      # stage-completion ledger
+├── run_manifest.json  # user vs. Dock2MD-derived parameters + triage + SHA-256 digests
+├── PROVENANCE.md      # Methods-section-ready provenance summary
+└── CITATION.txt       # invoked software + detected versions + homepages
+```
+
+To overlay trajectories from two runs (e.g., two ligands or replicas) into publication-ready figures:
+
+```bash title="Compare ligand RMSD across runs"
+dock2md md plot \
+  --series run_output/analysis/ligand_rmsd.csv=Donepezil \
+  --series run_analog/analysis/ligand_rmsd.csv=Analog-2 \
+  -o figures/ \
+  --figure png,svg
+```
+
+:::tip[No local GPU?]
+Run GROMACS CUDA or experimental OpenMM CUDA on a free T4 GPU via **[Google Colab (`colab/dock2md.ipynb`)](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb)**. Download your workspace before the Colab session ends.
+:::
+
+## Next Steps
+
+- Scale to multiple ligands or parameter sweeps in [Molecular Dynamics & Google Colab](/workflows/molecular-dynamics/).
+- Review controlled MD-prep fault benchmarks (`190/190` stops) in [Benchmarks & Citation](/reference/benchmarks/).

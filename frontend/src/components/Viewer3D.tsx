@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Eye, Layers, RotateCcw, SunMoon, Tag } from 'lucide-react';
+import { Camera, RotateCcw, SunMoon } from 'lucide-react';
 import type { ChiralCenter, CoordinateRow } from '../lib/types';
 
+/* Scientific interaction colours (exclusively for 3D viewer, legend, and PLIP chips) */
 export const PLIP_COLORS: Record<string, { label: string; color: string; hex: string }> = {
-  hydrogen_bond: { label: 'H-Bond', color: '#38bdf8', hex: '#38bdf8' },
-  hydrophobic: { label: 'Hydrophobic', color: '#f59e0b', hex: '#f59e0b' },
-  pi_stacking: { label: 'π-Stacking', color: '#a78bfa', hex: '#a78bfa' },
-  pi_cation: { label: 'π-Cation', color: '#f472b6', hex: '#f472b6' },
-  salt_bridge: { label: 'Salt Bridge', color: '#fb7185', hex: '#fb7185' },
-  halogen_bond: { label: 'Halogen', color: '#2dd4bf', hex: '#2dd4bf' },
-  water_bridge: { label: 'Water Bridge', color: '#22d3ee', hex: '#22d3ee' },
-  metal_complex: { label: 'Metal', color: '#34d399', hex: '#34d399' },
+  hydrogen_bond: { label: 'H-Bond', color: '#2F6FDE', hex: '#2F6FDE' },
+  hydrophobic: { label: 'Hydrophobic', color: '#B47B19', hex: '#B47B19' },
+  pi_stacking: { label: 'π-Stacking', color: '#2E8B57', hex: '#2E8B57' },
+  pi_cation: { label: 'π-Cation', color: '#8250DF', hex: '#8250DF' },
+  salt_bridge: { label: 'Salt Bridge', color: '#C84B31', hex: '#C84B31' },
+  halogen_bond: { label: 'Halogen', color: '#008B8B', hex: '#008B8B' },
+  water_bridge: { label: 'Water Bridge', color: '#3A9BDC', hex: '#3A9BDC' },
+  metal_complex: { label: 'Metal', color: '#6366F1', hex: '#6366F1' },
 };
 
 interface Viewer3DProps {
@@ -59,7 +60,7 @@ export default function Viewer3D({
 
         el.innerHTML = '';
         const viewer = $3Dmol.createViewer(el, {
-          backgroundColor: darkCanvas ? '#0b1220' : '#f8fafc',
+          backgroundColor: darkCanvas ? '#0B0F14' : '#FBFAF7',
           antialias: true,
         });
         viewerRef.current = viewer;
@@ -69,54 +70,55 @@ export default function Viewer3D({
           const baseSel = showHydrogens ? {} : { elem: 'H', invert: true };
           viewer.setStyle({}, {});
           viewer.setStyle(baseSel, {
-            stick: { radius: 0.16, colorscheme: 'cyanCarbon' },
-            sphere: { scale: 0.24, colorscheme: 'cyanCarbon' },
+            stick: { radius: 0.16, colorscheme: 'Jmol' },
+            sphere: { scale: 0.24, colorscheme: 'Jmol' },
           });
           if (showHydrogens) {
             viewer.setStyle(
               { elem: 'H' },
               {
-                stick: { radius: 0.1, color: '#e2e8f0' },
-                sphere: { scale: 0.18, color: '#f1f5f9' },
+                stick: { radius: 0.09, color: darkCanvas ? '#CBD5E1' : '#64748B' },
+                sphere: { scale: 0.17, color: darkCanvas ? '#E2E8F0' : '#94A3B8' },
               }
             );
           }
-          // Highlight tetrahedral stereocentres (RDKit 0-based -> 3Dmol 1-based serial)
           for (const cc of chiralCenters) {
             const serial = cc.atom_idx + 1;
             viewer.addStyle(
               { serial },
               {
-                sphere: { scale: 0.42, color: '#f59e0b', opacity: 0.55 },
+                sphere: { scale: 0.42, color: '#D97706', opacity: 0.52 },
               }
             );
             if (showLabels) {
-              viewer.addLabel(`C* (${cc.label})`, {
-                fontSize: 12,
-                fontColor: '#fef3c7',
-                backgroundColor: '#92400e',
-                backgroundOpacity: 0.88,
-                inFront: true,
-              }, { serial });
+              viewer.addLabel(
+                `C* (${cc.label})`,
+                {
+                  fontSize: 12,
+                  fontColor: '#FFFFFF',
+                  backgroundColor: '#8A5A00',
+                  backgroundOpacity: 0.9,
+                  inFront: true,
+                },
+                { serial }
+              );
             }
           }
           viewer.zoomTo();
         } else if (pdbData) {
           viewer.addModel(pdbData, 'pdb', { keepH: true });
 
-          // Receptor cartoon
           viewer.setStyle(
             { hetflag: false },
             {
               cartoon: {
-                color: darkCanvas ? '#64748b' : '#94a3b8',
+                color: darkCanvas ? '#5B6675' : '#9AA3AF',
                 opacity: 0.78,
-                thickness: 0.35,
+                thickness: 0.34,
               },
             }
           );
 
-          // Binding pocket residues within 5.0 A of ligand
           const pocketSel = { hetflag: false, byres: true, within: { distance: 5.0, sel: { hetflag: true } } };
           viewer.addStyle(pocketSel, {
             stick: {
@@ -126,26 +128,21 @@ export default function Viewer3D({
             },
           });
 
-          // Ligand bold sticks
           const ligSel = showHydrogens ? { hetflag: true } : { hetflag: true, elem: 'H', invert: true };
-          viewer.setStyle(
-            { hetflag: true },
-            {}
-          );
+          viewer.setStyle({ hetflag: true }, {});
           viewer.setStyle(ligSel, {
-            stick: { radius: 0.22, colorscheme: 'cyanCarbon' },
-            sphere: { scale: 0.22, colorscheme: 'cyanCarbon' },
+            stick: { radius: 0.22, colorscheme: darkCanvas ? 'cyanCarbon' : 'blueCarbon' },
+            sphere: { scale: 0.22, colorscheme: darkCanvas ? 'cyanCarbon' : 'blueCarbon' },
           });
 
           if (showSurface) {
             viewer.addSurface(
               $3Dmol.SurfaceType.VDW,
-              { opacity: 0.25, color: darkCanvas ? '#1e293b' : '#cbd5e1' },
+              { opacity: 0.22, color: darkCanvas ? '#1F2937' : '#CBD5E1' },
               pocketSel
             );
           }
 
-          // PLIP dashed 3D contact cylinders from exact interactions.coordinates.csv XYZ pairs
           if (mode === 'plip' && coordinates.length > 0) {
             const enabled = activeInteractionTypes ? new Set(activeInteractionTypes) : null;
             const labeledResidues = new Set<string>();
@@ -162,7 +159,7 @@ export default function Viewer3D({
               const pz = parseFloat(row.protein_z);
               if ([lx, ly, lz, px, py, pz].some(Number.isNaN)) continue;
 
-              const styleMeta = PLIP_COLORS[itype] || { label: itype, color: '#38bdf8', hex: '#38bdf8' };
+              const styleMeta = PLIP_COLORS[itype] || { label: itype, color: '#2F6FDE', hex: '#2F6FDE' };
               const wx = row.water_x ? parseFloat(row.water_x) : NaN;
               const wy = row.water_y ? parseFloat(row.water_y) : NaN;
               const wz = row.water_z ? parseFloat(row.water_z) : NaN;
@@ -186,7 +183,7 @@ export default function Viewer3D({
                   dashLength: 0.25,
                   gapLength: 0.18,
                 });
-                viewer.addSphere({ center: { x: wx, y: wy, z: wz }, radius: 0.28, color: '#22d3ee' });
+                viewer.addSphere({ center: { x: wx, y: wy, z: wz }, radius: 0.26, color: '#3A9BDC' });
               } else {
                 viewer.addCylinder({
                   start: { x: lx, y: ly, z: lz },
@@ -205,9 +202,9 @@ export default function Viewer3D({
                 viewer.addLabel(resKey, {
                   position: { x: px, y: py, z: pz },
                   fontSize: 11,
-                  fontColor: '#f8fafc',
-                  backgroundColor: '#0f172a',
-                  backgroundOpacity: 0.78,
+                  fontColor: darkCanvas ? '#E6E9EE' : '#14181F',
+                  backgroundColor: darkCanvas ? '#0E1218' : '#FBFAF7',
+                  backgroundOpacity: 0.86,
                   borderColor: styleMeta.hex,
                   borderThickness: 1,
                   inFront: true,
@@ -217,9 +214,9 @@ export default function Viewer3D({
           } else if (showLabels) {
             viewer.addResLabels(pocketSel, {
               fontSize: 10,
-              fontColor: darkCanvas ? '#e2e8f0' : '#0f172a',
-              backgroundOpacity: 0.55,
-              backgroundColor: darkCanvas ? '#0f172a' : '#ffffff',
+              fontColor: darkCanvas ? '#E6E9EE' : '#14181F',
+              backgroundOpacity: 0.72,
+              backgroundColor: darkCanvas ? '#0E1218' : '#FFFFFF',
             });
           }
 
@@ -258,7 +255,19 @@ export default function Viewer3D({
       viewerRef.current = null;
       el.innerHTML = '';
     };
-  }, [mode, sdfData, pdbData, chiralCenters, coordinates, activeInteractionTypes, showHydrogens, showLabels, showSurface, darkCanvas, hasData]);
+  }, [
+    mode,
+    sdfData,
+    pdbData,
+    chiralCenters,
+    coordinates,
+    activeInteractionTypes,
+    showHydrogens,
+    showLabels,
+    showSurface,
+    darkCanvas,
+    hasData,
+  ]);
 
   const handleReset = () => {
     if (!viewerRef.current) return;
@@ -279,90 +288,104 @@ export default function Viewer3D({
     a.click();
   };
 
+  const toggleBtnStyle = (active: boolean): React.CSSProperties =>
+    active
+      ? {
+          backgroundColor: 'var(--accent-wash)',
+          borderColor: 'var(--accent)',
+          color: 'var(--accent)',
+        }
+      : {
+          backgroundColor: 'var(--surface)',
+          borderColor: 'var(--rule-strong)',
+          color: 'var(--ink-2)',
+        };
+
   return (
-    <div className="d2m-card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 px-3.5 py-2 dark:border-slate-700/60">
-        <div className="flex items-center gap-2 text-xs font-semibold">
-          <Eye className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-          <span>{title || 'Interactive 3Dmol.js Structure Viewer'}</span>
-        </div>
+    <div className="d2m-panel overflow-hidden">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2"
+        style={{ backgroundColor: 'var(--raised)', borderColor: 'var(--rule)' }}
+      >
+        <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+          {title || '3Dmol.js Structure Viewport'}
+        </span>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowHydrogens((v) => !v)}
-            className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-              showHydrogens
-                ? 'border-teal-500/50 bg-teal-500/15 text-teal-800 dark:text-teal-200'
-                : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'
-            }`}
+            className="rounded-[2px] border px-2 py-1 text-xs font-medium transition"
+            style={toggleBtnStyle(showHydrogens)}
           >
             Explicit H
           </button>
           <button
             type="button"
             onClick={() => setShowLabels((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-              showLabels
-                ? 'border-teal-500/50 bg-teal-500/15 text-teal-800 dark:text-teal-200'
-                : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'
-            }`}
+            className="rounded-[2px] border px-2 py-1 text-xs font-medium transition"
+            style={toggleBtnStyle(showLabels)}
           >
-            <Tag className="h-3 w-3" /> Labels
+            Labels
           </button>
           {mode !== 'ligand' && (
             <button
               type="button"
               onClick={() => setShowSurface((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                showSurface
-                  ? 'border-teal-500/50 bg-teal-500/15 text-teal-800 dark:text-teal-200'
-                  : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400'
-              }`}
+              className="rounded-[2px] border px-2 py-1 text-xs font-medium transition"
+              style={toggleBtnStyle(showSurface)}
             >
-              <Layers className="h-3 w-3" /> Pocket Surface
+              Surface
             </button>
           )}
           <button
             type="button"
             onClick={() => setDarkCanvas((v) => !v)}
             title="Toggle dark/light 3D canvas"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="d2m-btn-secondary inline-flex items-center p-1.5"
           >
-            <SunMoon className="h-3 w-3" />
+            <SunMoon className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
             onClick={handleReset}
             title="Reset camera"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="d2m-btn-secondary inline-flex items-center p-1.5"
           >
-            <RotateCcw className="h-3 w-3" />
+            <RotateCcw className="h-3.5 w-3.5" />
           </button>
           {status === 'ready' && (
             <button
               type="button"
               onClick={handleScreenshot}
               title="Download PNG snapshot"
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="d2m-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-xs"
             >
-              <Camera className="h-3 w-3" /> PNG
+              <Camera className="h-3.5 w-3.5" /> PNG
             </button>
           )}
         </div>
       </div>
 
-      <div className="relative w-full" style={{ height: `${height}px` }}>
+      <div className="relative w-full" style={{ height: `${height}px`, backgroundColor: 'var(--surface)' }}>
         <div ref={containerRef} className="h-full w-full" />
         {!hasData && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center text-slate-300">
-            <p className="text-sm font-medium">Select a sample preset or upload files and click Run</p>
-            <p className="mt-1 text-xs text-slate-400">
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center"
+            style={{ backgroundColor: 'var(--surface)', color: 'var(--ink-2)' }}
+          >
+            <p className="m-0 text-sm font-medium" style={{ color: 'var(--ink)' }}>
+              Run a preset or upload files to render the 3D structure
+            </p>
+            <p className="d2m-mono mt-1.5 mb-0 text-xs" style={{ color: 'var(--ink-3)' }}>
               Drag to rotate · Scroll to zoom · Right-drag to pan
             </p>
           </div>
         )}
         {status === 'error' && (
-          <div className="absolute inset-0 flex items-center justify-center bg-slate-950/95 p-6 text-center text-sm text-rose-300">
+          <div
+            className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm"
+            style={{ backgroundColor: 'var(--surface)', color: 'var(--refused)' }}
+          >
             WebGL 3Dmol.js viewer could not initialize in this browser context.
           </div>
         )}

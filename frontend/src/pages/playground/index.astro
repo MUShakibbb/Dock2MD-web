@@ -1,54 +1,77 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+const WORKBENCHES = [
+  {
+    num: '01',
+    name: 'Ligand Reconstruction & Stereo Gate',
+    desc: 'Run dock2md reconstruct-ligand on a complex PDB or docked pose paired with a reference SDF or SMILES. Inspect restored explicit hydrogens in 3D or test a live ChiralInversionError refusal.',
+    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf',
+    href: '/playground/reconstruct/',
+  },
+  {
+    num: '02',
+    name: 'Complex Generation (build)',
+    desc: 'Combine receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates. Inspect the 3D binding pocket and download the SHA-256-verified complex.',
+    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
+    href: '/playground/complex/',
+  },
+  {
+    num: '03',
+    name: 'Existing-Docking Analysis + Live PLIP 3.0.0 & Full Ranking',
+    desc: 'GUI configurator and interactive YAML editor covering all 4 ranking strategies, canonical metrics (geometry grading, pocket coverage, reference poses, curated profile_csv), and AND/OR requirements. Supports multi-file or .zip uploads up to 150 poses asynchronously.',
+    io: 'receptor + ≤150 poses (.zip)  →  PLIP 3D + final_ranking.csv + .zip',
+    href: '/playground/existing-docking/',
+  },
+];
 ---
 
 <StarlightPage
   frontmatter={{
-    title: 'Interactive 3D Playgrounds',
-    description: 'Run Dock2MD live in your browser: ligand reconstruction, complex generation, and live PLIP 3.0.0 existing-docking triage with 3Dmol.js.',
+    title: 'Live 3D Workbenches',
+    description: 'Run the real Dock2MD 0.5.1 CLI live in your browser: ligand reconstruction, complex generation, and async PLIP 3.0.0 triage up to 150 poses.',
     template: 'splash',
   }}
 >
-  <div class="d2m-playground-shell not-content">
-    <p class="mb-6 max-w-3xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-      Every playground below executes the <strong>real <code>dock2md</code> CLI</strong> inside a stateless,
-      ephemeral container pinned to <code>conda-forge</code> <code>openbabel=3.1.1</code> + <code>plip=3.0.0</code>
-      + <code>rdkit</code> — never a simplified browser approximation. Uploaded files are processed ephemerally
-      and automatically purged (sync runs immediately; async batch jobs on a 25-minute TTL / LRU schedule).
+  <div class="d2m-home-shell not-content" style="padding-top: 1rem;">
+    <p class="mb-8 max-w-[65ch] text-base leading-relaxed" style="color: var(--ink-2);">
+      Every workbench invokes the real <code class="d2m-mono text-sm">dock2md 0.5.1</code> CLI inside an ephemeral
+      container pinned to <code class="d2m-mono text-sm">conda-forge</code> <code class="d2m-mono text-sm">openbabel=3.1.1</code>,
+      <code class="d2m-mono text-sm">plip=3.0.0</code>, and <code class="d2m-mono text-sm">rdkit</code>. Uploaded files
+      are automatically purged (sync runs immediately; async batch jobs on a 25-minute TTL / LRU schedule).
     </p>
 
-    <CardGrid>
-      <LinkCard
-        title="1. Ligand Reconstruction & Stereo Gate"
-        description="Run dock2md reconstruct-ligand on a complex PDB or docked pose + reference SDF/SMILES. Compare a clean (R)-Donepezil reconstruction against a live ChiralInversionError refusal in 3D."
-        href="/playground/reconstruct/"
-      />
-      <LinkCard
-        title="2. Complex Generation (build)"
-        description="Combine receptor PDB + Vina/Smina/GNINA pose + reference chemistry under strict --mode md gates. Inspect the 3D binding pocket and download the SHA-256-verified complex."
-        href="/playground/complex/"
-      />
-      <LinkCard
-        title="3. Existing-Docking + Live PLIP 3.0.0 & Full Ranking (≤150 Poses)"
-        description="Visual + YAML builder for all 4 ranking strategies, all canonical metrics (geometry grading, pocket coverage, reference poses, curated profile_csv), and AND/OR requirements. Upload multi-file or .zip batches up to 150 poses asynchronously with on-demand 3Dmol.js contacts and .zip export."
-        href="/playground/existing-docking/"
-      />
-    </CardGrid>
+    <div style="border-top: 1px solid var(--rule-strong);">
+      {WORKBENCHES.map((wb) => (
+        <a
+          href={wb.href}
+          class="group grid items-baseline gap-3 py-5 no-underline transition sm:grid-cols-12"
+          style="border-bottom: 1px solid var(--rule);"
+        >
+          <div class="d2m-mono text-xs sm:col-span-1" style="color: var(--ink-3);">{wb.num}</div>
+          <div class="sm:col-span-6">
+            <div class="text-base font-semibold group-hover:underline" style="color: var(--ink);">{wb.name}</div>
+            <p class="mt-1 mb-0 text-sm leading-relaxed" style="color: var(--ink-2);">{wb.desc}</p>
+          </div>
+          <div class="d2m-mono text-xs sm:col-span-4" style="color: var(--ink-3);">{wb.io}</div>
+          <div class="text-right text-sm font-medium sm:col-span-1" style="color: var(--accent);">Open →</div>
+        </a>
+      ))}
+    </div>
 
-    <div class="mt-8 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
-      <strong>Need GPU Docking or Long Molecular Dynamics?</strong> Heavy library screens and GROMACS/OpenMM GPU
-      trajectories run cleanly on free T4 GPUs via our{' '}
+    <p class="mt-8 text-xs" style="color: var(--ink-3);">
+      Need GPU docking or multi-ns GROMACS production trajectories? Use the{' '}
       <a
         href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
-        class="font-semibold text-teal-700 underline dark:text-teal-300"
+        class="underline underline-offset-2"
+        style="color: var(--ink);"
       >
         Google Colab companion notebook
       </a>{' '}
-      or locally via the{' '}
-      <a href="/getting-started/installation/" class="font-semibold text-teal-700 underline dark:text-teal-300">
-        Dock2MD CLI
+      or install locally via the{' '}
+      <a href="/getting-started/installation/" class="underline underline-offset-2" style="color: var(--ink);">
+        Installation Guide
       </a>.
-    </div>
+    </p>
   </div>
 </StarlightPage>

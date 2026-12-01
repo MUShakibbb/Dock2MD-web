@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  Plus,
-  Sliders,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, Upload } from 'lucide-react';
 import YamlCodeEditor from './YamlCodeEditor';
 
 export type InputMode = 'docking' | 'complexes' | 'interactions_csv';
@@ -34,7 +24,7 @@ export type MetricId =
 
 export interface ResidueRule {
   residue: string;
-  interaction: string; // 'any' or PLIP interaction type
+  interaction: string;
 }
 
 export interface ImportantResidueRule extends ResidueRule {
@@ -127,7 +117,7 @@ export const METRIC_META: Record<
   },
   important_residue_coverage: {
     label: 'important_residue_coverage',
-    shortDesc: 'Weighted key-residue contact fraction (+ optional geometry grading)',
+    shortDesc: 'Weighted key-residue fraction (+ optional geometry grading)',
   },
   binding_site_coverage: {
     label: 'binding_site_coverage',
@@ -135,11 +125,11 @@ export const METRIC_META: Record<
   },
   interaction_similarity: {
     label: 'interaction_similarity',
-    shortDesc: 'Contact overlap vs reference pose (Jaccard) or curated profile_csv (DD-205)',
+    shortDesc: 'Overlap vs reference pose (Jaccard) or curated profile_csv',
   },
   essential_residue_satisfaction: {
     label: 'essential_residue_satisfaction',
-    shortDesc: 'Soft penalty fraction from binding_requirements.mode: penalize',
+    shortDesc: 'Soft penalty fraction (requires mode: penalize)',
     needsPenalize: true,
   },
   cnn_score: {
@@ -172,7 +162,9 @@ export const ALL_METRIC_IDS: MetricId[] = [
   'minimized_affinity',
 ];
 
-export function makeDefaultMetrics(overrides: Partial<Record<MetricId, Partial<MetricConfig>>> = {}): Record<MetricId, MetricConfig> {
+export function makeDefaultMetrics(
+  overrides: Partial<Record<MetricId, Partial<MetricConfig>>> = {}
+): Record<MetricId, MetricConfig> {
   const base: Record<MetricId, MetricConfig> = {
     docking_score: { enabled: true, weight: 0.6 },
     docking_score_per_heavy_atom: { enabled: false, weight: 0.15 },
@@ -215,12 +207,7 @@ export function createPresetBuilderConfig(
       bindingReqBehavior: 'filter',
       essentialResidues: [{ residue: 'A:PHE295', interaction: 'hydrogen_bond' }],
       complexClauses: [
-        {
-          kind: 'single',
-          residue: 'A:TYR341',
-          interaction: 'any',
-          options: [],
-        },
+        { kind: 'single', residue: 'A:TYR341', interaction: 'any', options: [] },
         {
           kind: 'any_of',
           residue: '',
@@ -277,12 +264,7 @@ export function createPresetBuilderConfig(
         { residue: 'A:TRP86', interaction: 'pi_stacking' },
       ],
       complexClauses: [
-        {
-          kind: 'single',
-          residue: 'A:TYR341',
-          interaction: 'any',
-          options: [],
-        },
+        { kind: 'single', residue: 'A:TYR341', interaction: 'any', options: [] },
         {
           kind: 'any_of',
           residue: '',
@@ -318,7 +300,6 @@ export function createPresetBuilderConfig(
     };
   }
 
-  // Default: ache_donepezil_live_plip or custom
   return {
     inputMode: 'docking',
     engine: 'vina',
@@ -339,12 +320,7 @@ export function createPresetBuilderConfig(
     bindingReqBehavior: 'filter',
     essentialResidues: [{ residue: 'A:TRP86', interaction: 'pi_stacking' }],
     complexClauses: [
-      {
-        kind: 'single',
-        residue: 'A:PHE295',
-        interaction: 'hydrogen_bond',
-        options: [],
-      },
+      { kind: 'single', residue: 'A:PHE295', interaction: 'hydrogen_bond', options: [] },
       {
         kind: 'any_of',
         residue: '',
@@ -440,7 +416,6 @@ export function buildWorkflowYaml(cfg: BuilderConfig, opts?: { hasRefLigand?: bo
     lines.push('  path: prior_run/interactions.csv');
   }
 
-  // Requirements (binding_requirements OR complex_requirements)
   if (cfg.inputMode !== 'complexes') {
     if (cfg.reqMode === 'binding') {
       const validRows = cfg.essentialResidues.filter((r) => r.residue.trim());
@@ -488,7 +463,6 @@ export function buildWorkflowYaml(cfg: BuilderConfig, opts?: { hasRefLigand?: bo
     }
   }
 
-  // Ranking (all 4 strategies + all canonical metrics; never emitted in complexes mode)
   const effectiveRanking = cfg.inputMode !== 'complexes' && cfg.rankingEnabled;
   if (cfg.inputMode !== 'complexes') {
     lines.push('');
@@ -593,6 +567,8 @@ interface Props {
   onProfileCsvFile: (f: File | null) => void;
 }
 
+const BAR_PALETTE = ['#2A3BCB', '#2E8B57', '#B47B19', '#8250DF', '#008B8B', '#C84B31', '#4A5260'];
+
 export default function RankingConfigBuilder({
   config,
   onChange,
@@ -604,12 +580,7 @@ export default function RankingConfigBuilder({
   profileCsvFile,
   onProfileCsvFile,
 }: Props) {
-  const [openSec, setOpenSec] = React.useState<{
-    input: boolean;
-    selection: boolean;
-    requirements: boolean;
-    ranking: boolean;
-  }>({
+  const [openSec, setOpenSec] = React.useState({
     input: showModeInputs,
     selection: config.selectionEnabled,
     requirements: config.reqMode !== 'none',
@@ -624,13 +595,15 @@ export default function RankingConfigBuilder({
     (m) => !METRIC_META[m].gninaOnly || config.engine === 'gnina'
   );
   const enabledMetrics = visibleMetrics.filter((m) => config.metrics[m]?.enabled);
-  const totalWeight = enabledMetrics.reduce((acc, m) => acc + Math.max(0, Number(config.metrics[m]?.weight || 0)), 0);
+  const totalWeight = enabledMetrics.reduce(
+    (acc, m) => acc + Math.max(0, Number(config.metrics[m]?.weight || 0)),
+    0
+  );
 
-  // Live contract validation hints
   const contractWarnings: string[] = [];
   if (config.inputMode !== 'complexes' && config.rankingEnabled) {
     if (enabledMetrics.length === 0) {
-      contractWarnings.push('Enable at least one ranking metric (or turn Ranking off).');
+      contractWarnings.push('Enable at least one ranking metric (or turn ranking off).');
     } else if (config.strategy === 'single' && enabledMetrics.length > 1) {
       contractWarnings.push(
         `Strategy "single" requires exactly 1 enabled metric (currently ${enabledMetrics.length}).`
@@ -644,18 +617,14 @@ export default function RankingConfigBuilder({
       config.metrics.essential_residue_satisfaction?.enabled &&
       !(config.reqMode === 'binding' && config.bindingReqBehavior === 'penalize')
     ) {
-      contractWarnings.push(
-        'essential_residue_satisfaction requires Binding Requirements in "penalize" mode.'
-      );
+      contractWarnings.push('essential_residue_satisfaction requires binding requirements in "penalize" mode.');
     }
     if (
       config.metrics.interaction_similarity?.enabled &&
       config.similaritySource === 'pose' &&
       !refPoseFile
     ) {
-      contractWarnings.push(
-        'interaction_similarity (Reference Pose mode) needs a reference pose file uploaded below (or switch to Curated profile_csv).'
-      );
+      contractWarnings.push('Reference Pose mode requires an uploaded reference pose (or switch to profile_csv).');
     }
   }
 
@@ -685,25 +654,29 @@ export default function RankingConfigBuilder({
       : ['docking_score', 'docking_score_per_heavy_atom'];
 
   return (
-    <div className="space-y-2.5 text-xs">
+    <div className="text-xs" style={{ borderTop: '1px solid var(--rule)' }}>
       {/* 1. Docking Engine & Pose Settings */}
       {config.inputMode === 'docking' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700/80">
+        <div style={{ borderBottom: '1px solid var(--rule)' }}>
           <button
             type="button"
             onClick={() => setOpenSec((s) => ({ ...s, input: !s.input }))}
-            className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-slate-800 dark:text-slate-100"
+            className="flex w-full items-center justify-between py-2.5 text-left"
           >
-            <span>1. Engine, Poses & Complex Build</span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] font-normal text-slate-500">
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+              1. Engine, poses & complex build
+            </span>
+            <span className="d2m-mono flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-3)' }}>
               {config.engine} · pose {config.pose}
               {openSec.input ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             </span>
           </button>
           {openSec.input && (
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-200/80 p-3 dark:border-slate-700/60">
+            <div className="grid grid-cols-2 gap-2.5 pb-3.5 pt-1">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium opacity-80">Docking Engine Format</span>
+                <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                  Engine format
+                </span>
                 <select
                   value={config.engine}
                   onChange={(e) => {
@@ -714,7 +687,7 @@ export default function RankingConfigBuilder({
                         : config.primaryMetric;
                     onChange({ ...config, engine: eng, primaryMetric: pm });
                   }}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                  className="d2m-input w-full"
                 >
                   <option value="vina">vina (.pdbqt)</option>
                   <option value="smina">smina (.pdbqt/.sdf)</option>
@@ -727,23 +700,27 @@ export default function RankingConfigBuilder({
               </label>
 
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium opacity-80">Pose Spec (≤150 total)</span>
+                <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                  Pose spec (≤150 total)
+                </span>
                 <input
                   type="text"
                   value={config.pose}
                   onChange={(e) => setField('pose', e.target.value)}
                   placeholder="1-3 or 1-10 or 1,2,5"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                  className="d2m-input d2m-mono w-full"
                 />
               </label>
 
               {config.engine === 'gnina' && (
                 <label className="col-span-2 block">
-                  <span className="mb-1 block text-[11px] font-medium opacity-80">GNINA Native Score Term</span>
+                  <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                    GNINA native score term
+                  </span>
                   <select
                     value={config.gninaScore}
                     onChange={(e) => setField('gninaScore', e.target.value as GninaScoreType)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                    className="d2m-input d2m-mono w-full"
                   >
                     <option value="cnnscore">cnnscore</option>
                     <option value="cnnaffinity">cnnaffinity</option>
@@ -752,21 +729,21 @@ export default function RankingConfigBuilder({
                 </label>
               )}
 
-              <label className="flex items-center gap-2 pt-1 text-[11px]">
+              <label className="flex items-center gap-2 pt-0.5 text-xs" style={{ color: 'var(--ink-2)' }}>
                 <input
                   type="checkbox"
                   checked={config.includeHetatm}
                   onChange={(e) => setField('includeHetatm', e.target.checked)}
                 />
-                <span>Keep receptor HETATM (waters/metals)</span>
+                <span>Keep receptor HETATM</span>
               </label>
-              <label className="flex items-center gap-2 pt-1 text-[11px]">
+              <label className="flex items-center gap-2 pt-0.5 text-xs" style={{ color: 'var(--ink-2)' }}>
                 <input
                   type="checkbox"
                   checked={config.keepComplexes}
                   onChange={(e) => setField('keepComplexes', e.target.checked)}
                 />
-                <span>Keep PDB complexes for 3D viewer</span>
+                <span>Keep 3D complex PDBs</span>
               </label>
             </div>
           )}
@@ -774,59 +751,65 @@ export default function RankingConfigBuilder({
       )}
 
       {config.inputMode === 'complexes' && (
-        <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700/80">
-          <div className="mb-1.5 font-semibold">Complexes Mode Settings</div>
+        <div className="py-3" style={{ borderBottom: '1px solid var(--rule)' }}>
+          <div className="mb-1.5 text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+            Complexes mode settings
+          </div>
           <label className="block">
-            <span className="mb-1 block text-[11px] opacity-80">
-              Optional <code>ligand_resname</code> (only if PDB holds cofactors/ions)
+            <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+              Optional <code className="d2m-mono">ligand_resname</code> (only when cofactors/ions are present)
             </span>
             <input
               type="text"
               value={config.complexLigandResname}
               onChange={(e) => setField('complexLigandResname', e.target.value)}
-              placeholder="e.g. LIG or E20 (leave blank for auto-detect)"
-              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+              placeholder="Leave blank for auto-detect"
+              className="d2m-input d2m-mono w-full"
             />
           </label>
-          <p className="mt-2 text-[11px] text-slate-500">
-            Pre-built complexes carry no docking score, so Dock2MD skips ranking and runs PLIP 3.0.0 directly on each complex.
+          <p className="mt-2 mb-0 text-xs" style={{ color: 'var(--ink-3)' }}>
+            Pre-built complexes carry no docking score, so ranking is disabled and PLIP 3.0.0 runs directly on each PDB.
           </p>
         </div>
       )}
 
-      {/* 2. Pre-PLIP Population Selection (docking mode) */}
+      {/* 2. Pre-PLIP Population Selection */}
       {config.inputMode === 'docking' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700/80">
+        <div style={{ borderBottom: '1px solid var(--rule)' }}>
           <button
             type="button"
             onClick={() => setOpenSec((s) => ({ ...s, selection: !s.selection }))}
-            className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-slate-800 dark:text-slate-100"
+            className="flex w-full items-center justify-between py-2.5 text-left"
           >
-            <span>2. Pre-PLIP Population Selection</span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] font-normal text-slate-500">
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+              2. Pre-PLIP population selection
+            </span>
+            <span className="d2m-mono flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-3)' }}>
               {config.selectionEnabled ? `${config.selectionCriterion} (${config.selectionUnit})` : 'Off'}
               {openSec.selection ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             </span>
           </button>
           {openSec.selection && (
-            <div className="space-y-2 border-t border-slate-200/80 p-3 dark:border-slate-700/60">
-              <label className="flex items-center gap-2 font-medium">
+            <div className="space-y-2.5 pb-3.5 pt-1">
+              <label className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--ink)' }}>
                 <input
                   type="checkbox"
                   checked={config.selectionEnabled}
                   onChange={(e) => setField('selectionEnabled', e.target.checked)}
                 />
-                <span>Filter population by docking score before running PLIP</span>
+                <span>Filter candidates by score before running PLIP</span>
               </label>
 
               {config.selectionEnabled && (
-                <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="grid grid-cols-3 gap-2">
                   <label className="col-span-2 block">
-                    <span className="mb-1 block text-[11px] opacity-80">Criterion (mutually exclusive)</span>
+                    <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                      Criterion
+                    </span>
                     <select
                       value={config.selectionCriterion}
                       onChange={(e) => setField('selectionCriterion', e.target.value as SelectionCriterion)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                      className="d2m-input w-full"
                     >
                       <option value="top_n">top_n (best N)</option>
                       <option value="top_percent">top_percent (best N%)</option>
@@ -835,12 +818,12 @@ export default function RankingConfigBuilder({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[11px] opacity-80">
+                    <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
                       {config.selectionCriterion === 'score_threshold'
                         ? 'Threshold'
                         : config.selectionCriterion === 'top_percent'
-                        ? 'Percent %'
-                        : 'Count N'}
+                        ? 'Percent'
+                        : 'Count'}
                     </span>
                     {config.selectionCriterion === 'score_threshold' ? (
                       <input
@@ -848,7 +831,7 @@ export default function RankingConfigBuilder({
                         step="0.5"
                         value={config.selectionThreshold}
                         onChange={(e) => setField('selectionThreshold', Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                        className="d2m-input d2m-mono w-full"
                       />
                     ) : config.selectionCriterion === 'top_percent' ? (
                       <input
@@ -857,7 +840,7 @@ export default function RankingConfigBuilder({
                         max={100}
                         value={config.selectionTopPercent}
                         onChange={(e) => setField('selectionTopPercent', Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                        className="d2m-input d2m-mono w-full"
                       />
                     ) : (
                       <input
@@ -866,22 +849,22 @@ export default function RankingConfigBuilder({
                         max={150}
                         value={config.selectionTopN}
                         onChange={(e) => setField('selectionTopN', Number(e.target.value))}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                        className="d2m-input d2m-mono w-full"
                       />
                     )}
                   </label>
 
-                  <div className="col-span-3 flex items-center gap-3 text-[11px]">
-                    <span className="font-medium opacity-80">Unit:</span>
+                  <div className="col-span-3 flex items-center gap-4 text-xs" style={{ color: 'var(--ink-2)' }}>
+                    <span>Unit:</span>
                     {(['compound', 'pose'] as const).map((u) => (
-                      <label key={u} className="flex items-center gap-1">
+                      <label key={u} className="d2m-mono flex items-center gap-1.5">
                         <input
                           type="radio"
                           name="sel_unit"
                           checked={config.selectionUnit === u}
                           onChange={() => setField('selectionUnit', u)}
                         />
-                        <span className="font-mono">{u}</span>
+                        {u}
                       </label>
                     ))}
                   </div>
@@ -894,14 +877,16 @@ export default function RankingConfigBuilder({
 
       {/* 3. Binding & Complex Requirements */}
       {config.inputMode !== 'complexes' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700/80">
+        <div style={{ borderBottom: '1px solid var(--rule)' }}>
           <button
             type="button"
             onClick={() => setOpenSec((s) => ({ ...s, requirements: !s.requirements }))}
-            className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-slate-800 dark:text-slate-100"
+            className="flex w-full items-center justify-between py-2.5 text-left"
           >
-            <span>3. Binding / Complex Requirements</span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] font-normal text-slate-500">
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+              3. Binding / complex requirements
+            </span>
+            <span className="d2m-mono flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-3)' }}>
               {config.reqMode === 'none'
                 ? 'Off'
                 : config.reqMode === 'binding'
@@ -911,24 +896,36 @@ export default function RankingConfigBuilder({
             </span>
           </button>
           {openSec.requirements && (
-            <div className="space-y-2.5 border-t border-slate-200/80 p-3 dark:border-slate-700/60">
-              <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+            <div className="space-y-3 pb-3.5 pt-1">
+              <div
+                className="grid grid-cols-3 overflow-hidden rounded-[2px] border text-xs"
+                style={{ borderColor: 'var(--rule-strong)' }}
+              >
                 {(
                   [
                     ['none', 'None'],
-                    ['binding', 'Binding (Flat)'],
+                    ['binding', 'Binding (flat)'],
                     ['complex', 'Complex (AND/OR)'],
                   ] as const
-                ).map(([val, lbl]) => (
+                ).map(([val, lbl], idx) => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setField('reqMode', val)}
-                    className={`rounded-lg border px-2 py-1.5 font-semibold transition ${
+                    className={`px-2 py-1.5 font-medium transition ${idx > 0 ? 'border-l' : ''}`}
+                    style={
                       config.reqMode === val
-                        ? 'border-teal-500 bg-teal-600 text-white'
-                        : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-                    }`}
+                        ? {
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--accent-ink)',
+                            borderColor: 'var(--rule-strong)',
+                          }
+                        : {
+                            backgroundColor: 'var(--surface)',
+                            color: 'var(--ink-2)',
+                            borderColor: 'var(--rule-strong)',
+                          }
+                    }
                   >
                     {lbl}
                   </button>
@@ -936,20 +933,22 @@ export default function RankingConfigBuilder({
               </div>
 
               {config.reqMode === 'binding' && (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-3 text-[11px]">
-                    <span className="font-medium opacity-80">Mode:</span>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--ink-2)' }}>
+                    <span>Mode:</span>
                     {(['filter', 'penalize'] as const).map((m) => (
-                      <label key={m} className="flex items-center gap-1">
+                      <label key={m} className="flex items-center gap-1.5">
                         <input
                           type="radio"
                           name="req_behavior"
                           checked={config.bindingReqBehavior === m}
                           onChange={() => setField('bindingReqBehavior', m)}
                         />
-                        <span className="font-mono">{m}</span>
-                        <span className="opacity-65">
-                          {m === 'filter' ? '(exclude failing)' : '(soft penalty metric)'}
+                        <span className="d2m-mono" style={{ color: 'var(--ink)' }}>
+                          {m}
+                        </span>
+                        <span style={{ color: 'var(--ink-3)' }}>
+                          {m === 'filter' ? '(exclude failing)' : '(soft metric)'}
                         </span>
                       </label>
                     ))}
@@ -967,7 +966,7 @@ export default function RankingConfigBuilder({
                             setField('essentialResidues', next);
                           }}
                           placeholder="A:PHE295"
-                          className="w-28 rounded-lg border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                          className="d2m-input d2m-mono w-28"
                         />
                         <select
                           value={row.interaction}
@@ -976,7 +975,7 @@ export default function RankingConfigBuilder({
                             next[idx] = { ...next[idx], interaction: e.target.value };
                             setField('essentialResidues', next);
                           }}
-                          className="flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                          className="d2m-input flex-1"
                         >
                           {INTERACTION_TYPES.map((t) => (
                             <option key={t.value} value={t.value}>
@@ -992,7 +991,8 @@ export default function RankingConfigBuilder({
                               config.essentialResidues.filter((_, i) => i !== idx)
                             )
                           }
-                          className="rounded-md p-1 text-rose-600 hover:bg-rose-500/10"
+                          className="p-1.5"
+                          style={{ color: 'var(--refused)' }}
                           title="Remove rule"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -1007,9 +1007,9 @@ export default function RankingConfigBuilder({
                           { residue: 'A:TRP86', interaction: 'pi_stacking' },
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                      className="d2m-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
                     >
-                      <Plus className="h-3 w-3" /> Add Essential Residue
+                      <Plus className="h-3 w-3" /> Add essential residue
                     </button>
                   </div>
                 </div>
@@ -1017,17 +1017,18 @@ export default function RankingConfigBuilder({
 
               {config.reqMode === 'complex' && (
                 <div className="space-y-2">
-                  <p className="text-[11px] text-slate-500">
-                    All clauses below must hold (<code>mandatory.all_of</code>). Add an <code>any_of</code> group for OR logic.
+                  <p className="m-0 text-xs" style={{ color: 'var(--ink-3)' }}>
+                    All clauses below must hold (<code className="d2m-mono">mandatory.all_of</code>).
                   </p>
                   {config.complexClauses.map((clause, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-slate-200 bg-slate-50/70 p-2 dark:border-slate-700 dark:bg-slate-900/50"
+                      className="rounded-[2px] border p-2.5"
+                      style={{ borderColor: 'var(--rule)', backgroundColor: 'var(--raised)' }}
                     >
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
-                          {clause.kind === 'single' ? `Clause ${idx + 1}: MUST` : `Clause ${idx + 1}: ANY OF (OR)`}
+                        <span className="d2m-mono text-[11px] font-semibold" style={{ color: 'var(--ink)' }}>
+                          {clause.kind === 'single' ? `Clause ${idx + 1} · MUST` : `Clause ${idx + 1} · ANY OF`}
                         </span>
                         <button
                           type="button"
@@ -1037,7 +1038,7 @@ export default function RankingConfigBuilder({
                               config.complexClauses.filter((_, i) => i !== idx)
                             )
                           }
-                          className="text-rose-600 hover:text-rose-700"
+                          style={{ color: 'var(--refused)' }}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1054,7 +1055,7 @@ export default function RankingConfigBuilder({
                               setField('complexClauses', next);
                             }}
                             placeholder="A:TYR341"
-                            className="w-28 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                            className="d2m-input d2m-mono w-28"
                           />
                           <select
                             value={clause.interaction}
@@ -1063,7 +1064,7 @@ export default function RankingConfigBuilder({
                               next[idx] = { ...next[idx], interaction: e.target.value };
                               setField('complexClauses', next);
                             }}
-                            className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                            className="d2m-input flex-1"
                           >
                             {INTERACTION_TYPES.map((t) => (
                               <option key={t.value} value={t.value}>
@@ -1087,7 +1088,7 @@ export default function RankingConfigBuilder({
                                   setField('complexClauses', next);
                                 }}
                                 placeholder="A:PHE295"
-                                className="w-28 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                className="d2m-input d2m-mono w-28"
                               />
                               <select
                                 value={opt.interaction}
@@ -1098,7 +1099,7 @@ export default function RankingConfigBuilder({
                                   next[idx] = { ...next[idx], options: opts };
                                   setField('complexClauses', next);
                                 }}
-                                className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                className="d2m-input flex-1"
                               >
                                 {INTERACTION_TYPES.map((t) => (
                                   <option key={t.value} value={t.value}>
@@ -1116,9 +1117,9 @@ export default function RankingConfigBuilder({
                                   };
                                   setField('complexClauses', next);
                                 }}
-                                className="text-rose-600"
+                                style={{ color: 'var(--refused)' }}
                               >
-                                <Trash2 className="h-3 w-3" />
+                                <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             </div>
                           ))}
@@ -1132,7 +1133,7 @@ export default function RankingConfigBuilder({
                               };
                               setField('complexClauses', next);
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[10px] dark:border-slate-700"
+                            className="d2m-btn-secondary inline-flex items-center gap-1 px-2 py-0.5 text-xs"
                           >
                             <Plus className="h-3 w-3" /> Add OR option
                           </button>
@@ -1140,7 +1141,7 @@ export default function RankingConfigBuilder({
                       )}
                     </div>
                   ))}
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() =>
@@ -1149,9 +1150,9 @@ export default function RankingConfigBuilder({
                           { kind: 'single', residue: 'A:PHE295', interaction: 'hydrogen_bond', options: [] },
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                      className="d2m-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
                     >
-                      <Plus className="h-3 w-3" /> Add MUST Clause
+                      <Plus className="h-3 w-3" /> Add MUST clause
                     </button>
                     <button
                       type="button"
@@ -1169,9 +1170,9 @@ export default function RankingConfigBuilder({
                           },
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-[11px] font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                      className="d2m-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
                     >
-                      <Plus className="h-3 w-3" /> Add ANY_OF (OR) Group
+                      <Plus className="h-3 w-3" /> Add ANY_OF group
                     </button>
                   </div>
                 </div>
@@ -1183,56 +1184,61 @@ export default function RankingConfigBuilder({
 
       {/* 4. Full Ranking Engine */}
       {config.inputMode !== 'complexes' && (
-        <div className="rounded-xl border border-teal-500/35 dark:border-teal-500/30">
+        <div>
           <button
             type="button"
             onClick={() => setOpenSec((s) => ({ ...s, ranking: !s.ranking }))}
-            className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-teal-900 dark:text-teal-100"
+            className="flex w-full items-center justify-between py-2.5 text-left"
           >
-            <span className="flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-              4. Full Ranking Engine ({enabledMetrics.length} metric{enabledMetrics.length === 1 ? '' : 's'})
+            <span className="text-[13px] font-semibold" style={{ color: 'var(--ink)' }}>
+              4. Full ranking engine ({enabledMetrics.length} metric{enabledMetrics.length === 1 ? '' : 's'})
             </span>
-            <span className="flex items-center gap-1.5 font-mono text-[10px] font-normal text-slate-500">
+            <span className="d2m-mono flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--ink-3)' }}>
               {config.rankingEnabled ? config.strategy : 'Off'}
               {openSec.ranking ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             </span>
           </button>
 
           {openSec.ranking && (
-            <div className="space-y-3 border-t border-slate-200/80 p-3 dark:border-slate-700/60">
-              <label className="flex items-center gap-2 font-medium">
+            <div className="space-y-3 pb-2 pt-1">
+              <label className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--ink)' }}>
                 <input
                   type="checkbox"
                   checked={config.rankingEnabled}
                   onChange={(e) => setField('rankingEnabled', e.target.checked)}
                 />
-                <span>Enable multi-metric ranking (<code>final_ranking.csv</code>)</span>
+                <span>
+                  Write ranked table (<code className="d2m-mono">final_ranking.csv</code>)
+                </span>
               </label>
 
               {config.rankingEnabled && (
                 <>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <label className="block">
-                      <span className="mb-1 block text-[11px] font-medium opacity-80">Strategy</span>
+                      <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                        Strategy
+                      </span>
                       <select
                         value={config.strategy}
                         onChange={(e) => setField('strategy', e.target.value as RankingStrategy)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                        className="d2m-input d2m-mono w-full"
                       >
                         <option value="weighted_rank_sum">weighted_rank_sum</option>
-                        <option value="rank_sum">rank_sum (equal weights)</option>
-                        <option value="lexicographic">lexicographic (ordered priority)</option>
-                        <option value="single">single (1 metric only)</option>
+                        <option value="rank_sum">rank_sum</option>
+                        <option value="lexicographic">lexicographic</option>
+                        <option value="single">single</option>
                       </select>
                     </label>
 
                     <label className="block">
-                      <span className="mb-1 block text-[11px] font-medium opacity-80">Primary Pose Metric</span>
+                      <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                        Primary pose metric
+                      </span>
                       <select
                         value={config.primaryMetric}
                         onChange={(e) => setField('primaryMetric', e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                        className="d2m-input d2m-mono w-full"
                       >
                         {primaryOptions.map((pm) => (
                           <option key={pm} value={pm}>
@@ -1244,48 +1250,44 @@ export default function RankingConfigBuilder({
                   </div>
 
                   {contractWarnings.length > 0 && (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-900 dark:text-amber-200">
+                    <div
+                      className="border-l-[3px] px-3 py-2 text-xs"
+                      style={{
+                        borderLeftColor: 'var(--warn)',
+                        backgroundColor: 'var(--warn-wash)',
+                        color: 'var(--ink)',
+                      }}
+                    >
                       {contractWarnings.map((w, i) => (
-                        <div key={i} className="flex items-start gap-1.5">
-                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                          <span>{w}</span>
-                        </div>
+                        <div key={i}>{w}</div>
                       ))}
                     </div>
                   )}
 
-                  {/* Live Effective Weight Stacked Bar (weighted_rank_sum) */}
+                  {/* Effective Weight Stacked Bar */}
                   {config.strategy === 'weighted_rank_sum' && enabledMetrics.length > 0 && totalWeight > 0 && (
                     <div className="space-y-1">
-                      <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div className="flex h-1.5 w-full overflow-hidden" style={{ backgroundColor: 'var(--raised)' }}>
                         {enabledMetrics.map((mid, idx) => {
                           const w = Math.max(0, Number(config.metrics[mid]?.weight || 0));
                           const pct = (w / totalWeight) * 100;
-                          const palette = [
-                            '#0d9488',
-                            '#2563eb',
-                            '#7c3aed',
-                            '#d97706',
-                            '#059669',
-                            '#db2777',
-                            '#4f46e5',
-                          ];
                           return (
                             <div
                               key={mid}
-                              style={{ width: `${pct}%`, backgroundColor: palette[idx % palette.length] }}
+                              style={{ width: `${pct}%`, backgroundColor: BAR_PALETTE[idx % BAR_PALETTE.length] }}
                               title={`${METRIC_META[mid].label}: ${pct.toFixed(0)}%`}
                             />
                           );
                         })}
                       </div>
-                      <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-slate-500">
+                      <div className="d2m-mono flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]" style={{ color: 'var(--ink-3)' }}>
                         {enabledMetrics.map((mid) => {
                           const w = Math.max(0, Number(config.metrics[mid]?.weight || 0));
                           const pct = Math.round((w / totalWeight) * 100);
                           return (
-                            <span key={mid} className="font-mono">
-                              {mid.replace(/_coverage|_satisfaction|_per_heavy_atom/, '')}: <strong>{pct}%</strong>
+                            <span key={mid}>
+                              {mid.replace(/_coverage|_satisfaction|_per_heavy_atom/, '')}{' '}
+                              <strong style={{ color: 'var(--ink)' }}>{pct}%</strong>
                             </span>
                           );
                         })}
@@ -1293,17 +1295,8 @@ export default function RankingConfigBuilder({
                     </div>
                   )}
 
-                  {/* Metrics List */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      <span>
-                        Canonical Metrics {config.strategy === 'lexicographic' ? '(↑↓ = tie-break order)' : ''}
-                      </span>
-                      {config.strategy === 'weighted_rank_sum' && (
-                        <span>Drag Slider or Type Weight (auto-normalized)</span>
-                      )}
-                    </div>
-
+                  {/* Canonical Metrics Ruled List */}
+                  <div style={{ borderTop: '1px solid var(--rule)' }}>
                     {visibleMetrics.map((mid) => {
                       const meta = METRIC_META[mid];
                       const m = config.metrics[mid];
@@ -1312,26 +1305,28 @@ export default function RankingConfigBuilder({
                           ? Math.round((Math.max(0, Number(m.weight || 0)) / totalWeight) * 100)
                           : 0;
                       const penalizeLocked =
-                        meta.needsPenalize && !(config.reqMode === 'binding' && config.bindingReqBehavior === 'penalize');
+                        meta.needsPenalize &&
+                        !(config.reqMode === 'binding' && config.bindingReqBehavior === 'penalize');
 
                       return (
                         <div
                           key={mid}
-                          className={`rounded-lg border p-2 transition ${
-                            m.enabled
-                              ? 'border-teal-500/40 bg-teal-500/5'
-                              : 'border-slate-200/80 dark:border-slate-800'
-                          }`}
+                          className="border-b py-2.5"
+                          style={{
+                            borderColor: 'var(--rule)',
+                            borderLeft: m.enabled ? '2px solid var(--accent)' : '2px solid transparent',
+                            paddingLeft: '0.6rem',
+                          }}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <label className="flex cursor-pointer items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="flex cursor-pointer items-start gap-2">
                               <input
                                 type="checkbox"
+                                className="mt-0.5"
                                 checked={m.enabled}
                                 onChange={(e) => {
                                   const checked = e.target.checked;
                                   if (checked && meta.needsPenalize && penalizeLocked) {
-                                    // Automatically switch requirements to binding_requirements.mode: penalize for convenience
                                     onChange({
                                       ...config,
                                       reqMode: 'binding',
@@ -1344,18 +1339,22 @@ export default function RankingConfigBuilder({
                                 }}
                               />
                               <div>
-                                <div className="font-mono text-[11px] font-semibold">{meta.label}</div>
-                                <div className="text-[10px] text-slate-500 dark:text-slate-400">{meta.shortDesc}</div>
+                                <div className="d2m-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                                  {meta.label}
+                                </div>
+                                <div className="text-xs" style={{ color: 'var(--ink-3)' }}>
+                                  {meta.shortDesc}
+                                </div>
                               </div>
                             </label>
 
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1.5">
                               {config.strategy === 'lexicographic' && (
                                 <>
                                   <button
                                     type="button"
                                     onClick={() => moveMetric(mid, -1)}
-                                    className="rounded border border-slate-300 p-0.5 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                                    className="d2m-btn-secondary p-1"
                                     title="Move priority up"
                                   >
                                     <ArrowUp className="h-3 w-3" />
@@ -1363,7 +1362,7 @@ export default function RankingConfigBuilder({
                                   <button
                                     type="button"
                                     onClick={() => moveMetric(mid, 1)}
-                                    className="rounded border border-slate-300 p-0.5 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                                    className="d2m-btn-secondary p-1"
                                     title="Move priority down"
                                   >
                                     <ArrowDown className="h-3 w-3" />
@@ -1380,7 +1379,8 @@ export default function RankingConfigBuilder({
                                     step={0.05}
                                     value={Math.min(1, Math.max(0, Number(m.weight || 0)))}
                                     onChange={(e) => updateMetric(mid, { weight: Number(e.target.value) })}
-                                    className="h-1.5 w-16 cursor-pointer accent-teal-600"
+                                    className="h-1.5 w-16 cursor-pointer"
+                                    style={{ accentColor: 'var(--accent)' }}
                                     title="Drag to adjust relative weight"
                                   />
                                   <input
@@ -1389,9 +1389,10 @@ export default function RankingConfigBuilder({
                                     step={0.05}
                                     value={m.weight}
                                     onChange={(e) => updateMetric(mid, { weight: Number(e.target.value) })}
-                                    className="w-14 rounded border border-slate-300 bg-white px-1 py-0.5 text-right font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                    className="d2m-input num w-14"
+                                    style={{ minHeight: '26px', padding: '0.15rem 0.35rem' }}
                                   />
-                                  <span className="w-8 text-right font-mono text-[10px] font-semibold text-teal-700 dark:text-teal-300">
+                                  <span className="num w-9 text-xs font-semibold" style={{ color: 'var(--accent)' }}>
                                     {effPct}%
                                   </span>
                                 </div>
@@ -1399,24 +1400,24 @@ export default function RankingConfigBuilder({
                             </div>
                           </div>
 
-                          {/* Metric-specific nested configuration panels */}
+                          {/* Nested metric sub-controls */}
                           {m.enabled && mid === 'important_residue_coverage' && (
-                            <div className="mt-2 space-y-1.5 border-t border-teal-500/20 pt-2">
-                              <div className="flex items-center justify-between">
-                                <span className="text-[10px] font-semibold opacity-80">Key Residues (weighted)</span>
-                                <label className="flex items-center gap-1.5 text-[10px] font-medium">
+                            <div className="mt-2.5 space-y-2 border-t pt-2.5" style={{ borderColor: 'var(--rule)' }}>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium" style={{ color: 'var(--ink-2)' }}>
+                                  Weighted key residues
+                                </span>
+                                <label className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--ink)' }}>
                                   <input
                                     type="checkbox"
                                     checked={config.importantGeometry}
                                     onChange={(e) => setField('importantGeometry', e.target.checked)}
                                   />
-                                  <span>
-                                    <code>geometry: true</code> (distance-graded)
-                                  </span>
+                                  <code className="d2m-mono text-[11px]">geometry: true</code>
                                 </label>
                               </div>
                               {config.importantResidues.map((r, rIdx) => (
-                                <div key={rIdx} className="flex items-center gap-1">
+                                <div key={rIdx} className="flex items-center gap-1.5">
                                   <input
                                     type="text"
                                     value={r.residue}
@@ -1426,7 +1427,8 @@ export default function RankingConfigBuilder({
                                       setField('importantResidues', next);
                                     }}
                                     placeholder="A:PHE295"
-                                    className="w-24 rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                    className="d2m-input d2m-mono w-24"
+                                    style={{ minHeight: '28px' }}
                                   />
                                   <select
                                     value={r.interaction}
@@ -1435,7 +1437,8 @@ export default function RankingConfigBuilder({
                                       next[rIdx] = { ...next[rIdx], interaction: e.target.value };
                                       setField('importantResidues', next);
                                     }}
-                                    className="flex-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] dark:border-slate-700 dark:bg-slate-900"
+                                    className="d2m-input flex-1"
+                                    style={{ minHeight: '28px' }}
                                   >
                                     {INTERACTION_TYPES.map((t) => (
                                       <option key={t.value} value={t.value}>
@@ -1448,13 +1451,14 @@ export default function RankingConfigBuilder({
                                     min={0.1}
                                     step={0.5}
                                     value={r.weight}
-                                    title="Residue relative weight"
+                                    title="Residue weight"
                                     onChange={(e) => {
                                       const next = [...config.importantResidues];
                                       next[rIdx] = { ...next[rIdx], weight: Number(e.target.value) };
                                       setField('importantResidues', next);
                                     }}
-                                    className="w-12 rounded border border-slate-300 bg-white px-1 py-0.5 text-right font-mono text-[10px] dark:border-slate-700 dark:bg-slate-900"
+                                    className="d2m-input num w-14"
+                                    style={{ minHeight: '28px' }}
                                   />
                                   <button
                                     type="button"
@@ -1464,9 +1468,9 @@ export default function RankingConfigBuilder({
                                         config.importantResidues.filter((_, j) => j !== rIdx)
                                       )
                                     }
-                                    className="text-rose-600"
+                                    style={{ color: 'var(--refused)' }}
                                   >
-                                    <Trash2 className="h-3 w-3" />
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </div>
                               ))}
@@ -1478,31 +1482,34 @@ export default function RankingConfigBuilder({
                                     { residue: 'A:TYR341', interaction: 'any', weight: 1.0 },
                                   ])
                                 }
-                                className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[10px] dark:border-slate-700"
+                                className="d2m-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-xs"
                               >
-                                <Plus className="h-3 w-3" /> Add Residue
+                                <Plus className="h-3 w-3" /> Add residue
                               </button>
                             </div>
                           )}
 
                           {m.enabled && mid === 'binding_site_coverage' && (
-                            <div className="mt-2 border-t border-teal-500/20 pt-2">
-                              <span className="mb-1 block text-[10px] font-semibold opacity-80">
-                                Pocket Residues (comma-separated, unweighted)
+                            <div className="mt-2.5 border-t pt-2.5" style={{ borderColor: 'var(--rule)' }}>
+                              <span className="mb-1 block text-xs" style={{ color: 'var(--ink-2)' }}>
+                                Pocket residues (comma-separated, unweighted)
                               </span>
                               <input
                                 type="text"
                                 value={config.bindingSiteText}
                                 onChange={(e) => setField('bindingSiteText', e.target.value)}
                                 placeholder="A:TYR72, A:TRP86, A:PHE295, A:TYR341"
-                                className="w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                className="d2m-input d2m-mono w-full"
                               />
                             </div>
                           )}
 
                           {m.enabled && mid === 'interaction_similarity' && (
-                            <div className="mt-2 space-y-2 border-t border-teal-500/20 pt-2">
-                              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                            <div className="mt-2.5 space-y-2.5 border-t pt-2.5" style={{ borderColor: 'var(--rule)' }}>
+                              <div
+                                className="grid grid-cols-2 overflow-hidden rounded-[2px] border text-xs"
+                                style={{ borderColor: 'var(--rule-strong)' }}
+                              >
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1512,32 +1519,42 @@ export default function RankingConfigBuilder({
                                       similarityGeometry: false,
                                     })
                                   }
-                                  className={`rounded-md border px-2 py-1 font-semibold ${
+                                  className="px-2 py-1 font-medium"
+                                  style={
                                     config.similaritySource === 'profile_csv'
-                                      ? 'border-teal-500 bg-teal-600 text-white'
-                                      : 'border-slate-300 dark:border-slate-700'
-                                  }`}
+                                      ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }
+                                      : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)' }
+                                  }
                                 >
-                                  Curated profile_csv (DD-205)
+                                  Curated profile_csv
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setField('similaritySource', 'pose')}
-                                  className={`rounded-md border px-2 py-1 font-semibold ${
+                                  className="border-l px-2 py-1 font-medium"
+                                  style={
                                     config.similaritySource === 'pose'
-                                      ? 'border-teal-500 bg-teal-600 text-white'
-                                      : 'border-slate-300 dark:border-slate-700'
-                                  }`}
+                                      ? {
+                                          backgroundColor: 'var(--accent)',
+                                          color: 'var(--accent-ink)',
+                                          borderColor: 'var(--rule-strong)',
+                                        }
+                                      : {
+                                          backgroundColor: 'var(--surface)',
+                                          color: 'var(--ink-2)',
+                                          borderColor: 'var(--rule-strong)',
+                                        }
+                                  }
                                 >
-                                  Reference Binder Pose
+                                  Reference pose
                                 </button>
                               </div>
 
                               {config.similaritySource === 'profile_csv' ? (
                                 <div className="space-y-1.5">
-                                  <div className="flex items-center justify-between text-[10px] opacity-80">
-                                    <span>Edit curated <code>interaction_profile.csv</code> or upload CSV:</span>
-                                    <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 px-1.5 py-0.5 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                                  <div className="flex items-center justify-between text-xs" style={{ color: 'var(--ink-2)' }}>
+                                    <span>Edit profile inline or upload CSV:</span>
+                                    <label className="d2m-btn-secondary inline-flex cursor-pointer items-center gap-1 px-2 py-0.5 text-xs">
                                       <Upload className="h-3 w-3" />
                                       <span>{profileCsvFile ? profileCsvFile.name : 'Upload CSV'}</span>
                                       <input
@@ -1558,42 +1575,42 @@ export default function RankingConfigBuilder({
                                     heightPx={115}
                                     language="csv"
                                   />
-                                  <p className="text-[10px] text-slate-500">
-                                    Note: <code>geometry.enabled</code> stays <code>false</code> for curated profiles; omit distance bands on <code>hydrophobic</code> rows.
+                                  <p className="m-0 text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                                    <code className="d2m-mono">geometry: false</code> is required for curated profiles; omit distance bands on <code className="d2m-mono">hydrophobic</code> rows.
                                   </p>
                                 </div>
                               ) : (
-                                <div className="space-y-1.5">
-                                  <label className="block text-[10px]">
-                                    <span className="mb-0.5 block font-medium">
-                                      Known Binder Pose (<code>.pdb</code> / <code>.sdf</code> / <code>.pdbqt</code>)
+                                <div className="space-y-2">
+                                  <label className="block text-xs">
+                                    <span className="mb-1 block" style={{ color: 'var(--ink-2)' }}>
+                                      Known binder pose (<code className="d2m-mono">.pdb / .sdf / .pdbqt</code>)
                                     </span>
                                     <input
                                       type="file"
                                       accept=".pdb,.sdf,.sd,.mol2,.pdbqt"
                                       onChange={(e) => onRefPoseFile(e.target.files?.[0] || null)}
-                                      className="w-full text-[10px]"
+                                      className="d2m-input w-full"
                                     />
                                   </label>
-                                  <label className="block text-[10px]">
-                                    <span className="mb-0.5 block font-medium">
-                                      Optional <code>ligand_reference</code> (<code>.sdf</code>, for bare PDB/PDBQT pose)
+                                  <label className="block text-xs">
+                                    <span className="mb-1 block" style={{ color: 'var(--ink-2)' }}>
+                                      Optional <code className="d2m-mono">ligand_reference</code> (<code className="d2m-mono">.sdf</code>)
                                     </span>
                                     <input
                                       type="file"
                                       accept=".sdf,.sd,.mol2"
                                       onChange={(e) => onRefLigandFile(e.target.files?.[0] || null)}
-                                      className="w-full text-[10px]"
+                                      className="d2m-input w-full"
                                     />
                                   </label>
-                                  <label className="flex items-center gap-1.5 text-[10px] font-medium">
+                                  <label className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--ink)' }}>
                                     <input
                                       type="checkbox"
                                       checked={config.similarityGeometry}
                                       onChange={(e) => setField('similarityGeometry', e.target.checked)}
                                     />
                                     <span>
-                                      <code>geometry: true</code> (reference-distance graded Jaccard)
+                                      <code className="d2m-mono">geometry: true</code> (reference-distance graded Jaccard)
                                     </span>
                                   </label>
                                 </div>

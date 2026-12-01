@@ -1,68 +1,98 @@
 ---
 title: Convert AutoDock Vina PDBQT to SDF Without Losing Bond Orders or Stereochemistry
-description: Step-by-step tutorial showing why obabel PDBQT conversion silently breaks chemistry and how Dock2MD reconstruct-ligand preserves bond orders, formal charges, explicit hydrogens, and stereocentres.
+description: Hands-on lab comparing geometry-guessing obabel conversion against authority-separated dock2md reconstruct-ligand, including a live stereochemical refusal test.
 ---
 
-## The Problem With Converting `.pdbqt` Using Open Babel Alone
+AutoDock Vina, Smina, and GNINA `.pdbqt` files store 3D coordinates and AutoDock atom types, not bond orders or formal charges. In this lab you will restore full chemistry onto a real docked `.pdbqt` pose, verify explicit hydrogens, and intentionally trigger a stereochemical refusal.
 
-AutoDock Vina, Smina, and GNINA write docked poses in `.pdbqt` format. That format stores 3D heavy-atom coordinates, partial charges, and AutoDock atom types — **it does not store bond orders, aromaticity tables, or formal charges**.
+:::tip[Run this lab in your browser]
+You can execute both the clean and inverted Donepezil cases with 3Dmol.js inspection in **[Playground 1: Ligand Reconstruction](/playground/reconstruct/)**.
+:::
 
-When you convert a docked `.pdbqt` straight to `.sdf` or `.mol2` with `obabel pose.pdbqt -O ligand.sdf -h`, Open Babel must **guess** bond multiplicities and hybridization from 3D bond lengths. Even small docking distortions (0.05–0.15 Å) routinely cause:
+## Prerequisites
 
-- Aromatic rings downgraded to single bonds or wrong Kekulé forms
-- Deprotonated carboxylates or protonated amines flipped to the wrong formal charge
-- **Silent stereochemical inversions** (`R ↔ S` or `E ↔ Z`)
-- **Wrong-face explicit hydrogens** placed on tetrahedral stereocentres (an error that default PoseBusters `ignore_hydrogens=True` and H-stripping RDKit checks do not catch)
+- Working `dock2md` environment (`dock2md doctor --profile docking`)
+- A docked `.pdbqt` pose (`docking/donepezil.pdbqt`, 9 Vina poses)
+- Your pre-docking reference `.sdf` (`ligands/donepezil_ref.sdf`, carrying your intended protonation state and `(R)`-stereochemistry)
 
-Downstream tools (`ACPYPE`, `CGenFF`, `GROMACS`, `PLIP`) do not crash on these errors — they run cleanly and produce scientifically invalid trajectories.
+## Why `obabel` Alone Silently Breaks Docked Ligands
+
+Running a blind format conversion forces Open Babel to infer bond orders and protonation from distorted docked bond lengths:
+
+```bash title="What NOT to do for MD or PLIP inputs"
+obabel docking/donepezil.pdbqt -O unsafe_guess.sdf -h
+```
+
+Minor docking distortions (`0.05–0.15 Å`) can downgrade aromatic rings, alter formal charges, invert stereocentres, or place explicit hydrogens on the wrong tetrahedral face — yet `obabel`, `ACPYPE`, `PLIP`, and `GROMACS` still exit `0`.
 
 ---
 
-## The Solution: Authority Separation With `dock2md reconstruct-ligand`
+## Step 1: Verify Your Reference Microstate
 
-Dock2MD separates **where coordinates come from** (the docked `.pdbqt` or complex `.pdb`) from **where chemistry comes from** (your trusted reference `.sdf` or `.mol2`, e.g., the exact molecule you prepared before docking).
+Dock2MD never guesses pH or tautomers; it preserves the exact microstate declared in `-l`. Confirm your reference `.sdf` is single-fragment, has explicit bonds, and carries your desired protonation state (prepare upstream with `dimorphite_dl`, Epik, or QUACPAC if needed).
 
-### Step 1: Prepare Your Reference Ligand (Chemistry Authority)
+## Step 2: Reconstruct Pose 1 With Authority Separation
 
-Make sure your reference `.sdf` carries the exact protonation state, tautomer, and stereoisomer you want at physiological pH (e.g., from `dimorphite_dl`, Epik, or curated PubChem/ChEMBL input). Dock2MD preserves that exact microstate without altering it.
+Combine heavy-atom coordinates from `-d` with bond orders, charges, and stereocentres from `-l`:
 
-### Step 2: Reconstruct Directly From a Multi-Pose `.pdbqt`
-
-```bash
+```bash title="Reconstruct pose 1 from a multi-pose Vina PDBQT"
 dock2md reconstruct-ligand \
   -d docking/donepezil.pdbqt \
   -l ligands/donepezil_ref.sdf \
   --pose 1 \
-  -o donepezil_pose1_verified.sdf
+  -o donepezil_pose1.sdf
 ```
 
-You can also reconstruct the ligand directly from an existing protein–ligand complex `.pdb`:
+```text title="Expected output (exit code 0)"
+Reconstructed ligand written to: donepezil_pose1.sdf
+  pose: 1 of 9
+  atoms: 57 (28 heavy)
+  net formal charge: +0
+```
 
-```bash
+Behind the scenes, Dock2MD mapped all 28 heavy atoms onto the reference graph, copied the docked coordinates, rebuilt and MMFF-optimized all 29 explicit hydrogens (heavy atoms fixed), and passed both the `R/S`+`E/Z` stereo gate and `verify_hydrogen_geometry`.
+
+*(Starting from a co-crystal or merged complex PDB instead of a `.pdbqt`? Replace `-d ... --pose 1` with `-c complex.pdb`.)*
+
+## Step 3: Trigger the Refusal Gate With an Inverted Enantiomer
+
+Pair the exact same `(R)`-Donepezil 3D pose against an `(S)`-enantiomer reference (`donepezil_inverted.sdf`):
+
+```bash title="Verify fail-loud refusal on stereochemical contradiction"
 dock2md reconstruct-ligand \
-  -c complex.pdb \
-  -l ligands/donepezil_ref.sdf \
-  -o donepezil_verified.sdf
+  -d docking/donepezil.pdbqt \
+  -l ligands/donepezil_inverted.sdf \
+  --pose 1 \
+  -o should_refuse.sdf
 ```
 
-### Step 3: Understand What Dock2MD Checks Automatically
+```text title="Expected stderr (exit code 1 — no file written)"
+ERROR: Dock2MD failed: The pose's coordinates invert 1 stereo element(s) the reference chemistry declares: C6. The result would declare one stereoisomer while its geometry is another.
 
-Before writing `donepezil_pose1_verified.sdf`, Dock2MD executes four verification checks:
+Expected:
+  pose geometry matching every declared stereocentre and E/Z bond
+Found:
+  1 inverted declared stereo element(s)
+Suggestion:
+  Check that the reference chemistry and the pose are the same stereoisomer. For a crystal structure, compare the deposited ligand's configuration with the CCD definition.
+DOCK2MD_OUTCOME: typed_error ChiralInversionError
+```
 
-1. **Graph & Heavy-Atom Conservation:** Confirms the pose heavy atoms map 1-to-1 onto the reference molecular graph.
-2. **Coordinate Transfer + MMFF Explicit-H Optimization:** Transfers exact docked heavy-atom coordinates and optimizes explicit hydrogens while holding heavy atoms fixed.
-3. **Realised 3D Stereochemistry Gate (`R/S`, `E/Z`):** Re-reads stereochemistry directly from the **actual 3D output coordinates**. If the docked pose inverted a chiral centre (for example, `(R)` vs `(S)` on `C6`), Dock2MD refuses loudly with exit code `1`:
-   ```text
-   ERROR: Dock2MD failed: The pose's coordinates invert 1 stereo element(s)
-   the reference chemistry declares: C6. The result would declare one
-   stereoisomer while its geometry is another.
-   ```
-4. **Explicit Stereogenic-H Face Gate (`verify_hydrogen_geometry`):** Verifies that every stereogenic explicit hydrogen sits on the chemically consistent face of its tetrahedral centre.
+## Step 4: Inspect the Reconstructed SDF in RDKit (Optional)
 
----
+Confirm that realised 3D chirality and explicit hydrogens match your reference before handing `donepezil_pose1.sdf` to ACPYPE, CGenFF, or OpenFF:
 
-## Try It Live in 3D Right Now
+```bash title="Quick 3D stereo & charge sanity check"
+python -c "
+from rdkit import Chem
+mol = Chem.SDMolSupplier('donepezil_pose1.sdf', removeHs=False)[0]
+Chem.AssignStereochemistryFrom3D(mol)
+print('atoms:', mol.GetNumAtoms(), 'charge:', Chem.GetFormalCharge(mol))
+print('chiral:', Chem.FindMolChiralCenters(mol, includeUnassigned=True))
+"
+```
 
-Want to see both a **clean reconstruction** and a **live `ChiralInversionError` refusal** on real AChE–Donepezil files without installing anything?
+## Next Steps
 
-→ **[Open Playground 1: Ligand Reconstruction & Stereo Gate](/playground/reconstruct/)**
+- Ready to merge this pose with a receptor and run GROMACS MD? Continue to [Docking Pose to GROMACS MD](/tutorials/docking-to-gromacs-md/).
+- Want exact gate thresholds (`|v_norm| < 0.10`, `60°–120°`, `< 1.6 Å`)? Read [Authority Separation & Gates](/concepts/authority-separation/).

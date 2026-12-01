@@ -1,46 +1,92 @@
 ---
 title: Ligand Reconstruction
-description: Use dock2md reconstruct-ligand and prepare-complex to restore bond orders, formal charges, and verified explicit hydrogens onto docked or crystal poses.
+description: How-to guide for restoring bond orders, formal charges, and verified explicit hydrogens onto docked or crystal poses with reconstruct-ligand and prepare-complex.
 ---
 
-`dock2md reconstruct-ligand` restores trustworthy chemistry onto a ligand's 3D pose and writes the **ligand alone** (`.sdf`, `.mol`, or `.pdb`), ready for external parameterization services (`ACPYPE`, `CGenFF`, `CHARMM-GUI`, `OpenFF`) or downstream validation.
+Use **`dock2md reconstruct-ligand`** when you need the reconstructed **ligand alone** (for ACPYPE, CGenFF, CHARMM-GUI, or OpenFF), or **`dock2md prepare-complex`** when you already have a bound complex PDB and want both the prepared complex and its matching ligand.
 
-## Supported Inputs (`v0.5.0` / `v0.5.1`)
+## Prerequisites & Inputs
 
-- **From a docked pose file directly (`-d` / `--pose-file`, DD-504):** Accepts `.pdbqt`, `.sdf`/`.sd`, `.mol`, `.mol2`, `.pdb`, or `.dlg` without needing a protein receptor. Use `--pose N` to pick a 1-based pose from a multi-pose file.
-- **From a protein–ligand complex PDB (`-c` / `--complex`):** Auto-detects the non-water, non-artifact ligand (or override with `--ligand-resname` / `CHAIN:RESNAME:RESNUM`).
-- **Chemistry reference (`-l` / `--reference-ligand`):** Chemically complete `.sdf`, `.mol`, or `.mol2` carrying your desired protonation state, bond orders, and stereoisomer.
+| Input | Flag | Accepted Formats & Notes |
+|---|---|---|
+| **Pose source** (pick one) | `-d` / `--pose-file` **or** `-c` / `--complex` | `-d`: `.pdbqt`, `.sdf`/`.sd`, `.mol`, `.mol2`, `.pdb`, `.dlg` (no receptor needed). `-c`: bound protein–ligand `.pdb` |
+| **Reference ligand** (chemistry authority) | `-l` / `--reference-ligand` | `.sdf`, `.mol`, `.mol2`, or Meeko `.pdbqt` carrying `REMARK SMILES` — supplies exact bond orders, formal charge, protonation, and stereocentres |
+| **Output path** | `-o` / `--output` | `.sdf` (recommended — preserves bond orders and formal charges), `.mol`, or `.pdb` (inspection only) |
 
-## Usage Examples
+---
 
-```bash
-# Reconstruct pose 2 from a multi-pose Vina PDBQT
+## Recipe 1: Reconstruct a Ligand Directly From a Docked Pose
+
+```bash title="Extract and chemically restore pose 2 from a multi-pose Vina PDBQT"
 dock2md reconstruct-ligand \
-  -d poses/compound1.pdbqt \
-  -l references/compound1.sdf \
+  -d poses/donepezil.pdbqt \
+  -l references/donepezil_ref.sdf \
   --pose 2 \
-  -o compound1_pose2.sdf
-
-# Reconstruct ligand from a co-crystal or docked complex PDB
-dock2md reconstruct-ligand \
-  -c 4EY7_complex.pdb \
-  -l donepezil_ref.sdf \
-  -o donepezil_reconstructed.sdf
-
-# Restore ligand chemistry AND write back the merged complex PDB
-dock2md prepare-complex \
-  -c 4EY7_complex.pdb \
-  -l donepezil_ref.sdf \
-  -o 4EY7_prepared.pdb
+  -o donepezil_pose2.sdf
 ```
 
-## Fail-Loud Guarantees
+```text title="Expected output (exit code 0)"
+Reconstructed ligand written to: donepezil_pose2.sdf
+  pose: 2 of 9
+  atoms: 57 (28 heavy)
+  net formal charge: +0
+```
 
-| Failure Condition | Dock2MD Behavior |
-|---|---|
-| Heavy-atom count or molecular graph mismatch | Named refusal (exit `1`) |
-| Pose 3D coordinates invert a declared `R/S` or `E/Z` stereo element | `ChiralInversionError` refusal (exit `1`) |
-| Planar tetrahedral centre (`|v_norm| < 0.10`) or twisted double bond (`60°–120°`) | `StereochemicalAmbiguityError` refusal (exit `1`) |
-| Explicit stereogenic hydrogen on the wrong tetrahedral face | `verify_hydrogen_geometry` refusal (exit `1`) |
+## Recipe 2: Reconstruct From a Bound Complex PDB (Ligand Only or Full Complex)
 
-→ **[Run `reconstruct-ligand` live in 3D](/playground/reconstruct/)**
+```bash title="Option A — write reconstructed ligand alone from a co-crystal or docked complex"
+dock2md reconstruct-ligand \
+  -c 4EY7_complex.pdb \
+  -l references/donepezil_ref.sdf \
+  -o donepezil_reconstructed.sdf
+```
+
+```bash title="Option B — write prepared complex PDB AND matching ligand SDF together"
+dock2md prepare-complex \
+  -c 4EY7_complex.pdb \
+  -l references/donepezil_ref.sdf \
+  -o 4EY7_prepared.pdb \
+  --write-ligand donepezil_for_param.sdf
+```
+
+:::note[Overwrite behavior differs]
+`prepare-complex` always overwrites `-o` if the file exists (there is no `--overwrite` flag). Using `--write-ligand` guarantees that the ligand you parameterize externally is the exact molecule written into `4EY7_prepared.pdb`.
+:::
+
+---
+
+## Outputs
+
+```text title="Artifacts produced"
+donepezil_pose2.sdf       # explicit-H 3D SDF: pose heavy-atom XYZ + reference bonds/charge/stereo
+4EY7_prepared.pdb         # (prepare-complex) receptor + verified explicit-H ligand
+donepezil_for_param.sdf   # (--write-ligand) identical ligand ready for CGenFF / ACPYPE / OpenFF
+```
+
+## Common Tuning Knobs
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--pose N` | `1` | 1-based pose index when reading a multi-pose file with `-d` (refused with `-c`) |
+| `--engine NAME` | `auto` | Force parser on `-d`: `auto`, `vina`, `smina`, `gnina`, `autodock4`, `rdock`, `gold`, `generic` (refused with `-c`) |
+| `--ligand-resname ID` | Auto-detect | Override auto-detected ligand in `-c`: bare resname (`E20`) or `CHAIN:RESNAME:RESNUM` (`A:E20:604`) |
+| `--write-ligand PATH` | None | (`prepare-complex` only) Also write the reconstructed ligand `.sdf`/`.mol` alongside the complex PDB |
+
+---
+
+## What Refuses Loudly & How to Fix It
+
+| Refusal / Exception | Cause | Fix |
+|---|---|---|
+| `ChiralInversionError` | Realised 3D pose coordinates invert a declared `R/S` stereocentre or `E/Z` double bond | Verify pose and `-l` are the same stereoisomer (or check crystal deposit against its CCD entry) |
+| `StereochemicalAmbiguityError` | Near-planar stereocentre (`\|v_norm\| < 0.10`) or twisted double bond (`60°–120°`) | Inspect pose geometry at the named atoms; discard distorted poses |
+| `CoordinateTransferError` | Misplaced explicit H (`< 1.6 Å` from non-bonded heavy atom or X–H bond outside `0.9–1.45 Å`) | Inspect heavy-atom clash/geometry at the named parent atom |
+| `MissingHeavyAtomError` / `AtomMismatchError` | Pose and reference ligand differ in heavy-atom count or connectivity (or `-l` has multiple fragments / empty bond block) | Supply a single-fragment, chemically complete reference matching the docked compound |
+| `ComplexPreparationError` | Multiple/zero HETATM ligand candidates in `-c`, unrecorded covalent contact (`d < 1.15 × Σr_cov` in `prepare-complex`), or incompatible flag (`--pose` with `-c`) | Pass `--ligand-resname A:RES:NUM`, exclude covalent inhibitors, or match flags to `-c` vs. `-d` |
+
+→ **[Test `reconstruct-ligand` live in 3D (clean vs. inverted Donepezil)](/playground/reconstruct/)**
+
+## Next Steps
+
+- Need to merge a separate receptor PDB with one or many docked pose files? Go to [Complex Generation](/workflows/complex-generation/).
+- Want the theory behind the stereochemical and explicit-H gates? Read [Authority Separation & Gates](/concepts/authority-separation/).
