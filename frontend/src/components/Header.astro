@@ -12,12 +12,14 @@ const shouldRenderSearch =
 
 const pathname = Astro.url.pathname;
 const isWorkbench = pathname.startsWith('/playground');
-const isCli = pathname.startsWith('/reference');
+const isBenchmarks = pathname.startsWith('/reference/benchmarks');
 const isDocs =
-	pathname.startsWith('/getting-started') ||
-	pathname.startsWith('/tutorials') ||
-	pathname.startsWith('/concepts') ||
-	pathname.startsWith('/workflows');
+	!isBenchmarks &&
+	(pathname.startsWith('/getting-started') ||
+		pathname.startsWith('/tutorials') ||
+		pathname.startsWith('/concepts') ||
+		pathname.startsWith('/workflows') ||
+		pathname.startsWith('/reference'));
 ---
 
 <div class="header">
@@ -31,13 +33,13 @@ const isDocs =
 		<nav class="d2m-top-nav" aria-label="Primary navigation">
 			<a href="/playground/existing-docking/" class={isWorkbench ? 'active' : ''}>Live Workbench</a>
 			<a href="/getting-started/quickstart/" class={isDocs ? 'active' : ''}>Docs &amp; Guides</a>
-			<a href="/reference/cli-commands/" class={isCli ? 'active' : ''}>CLI Reference</a>
+			<a href="/reference/benchmarks/" class={isBenchmarks ? 'active' : ''}>Benchmarks</a>
 			<a
 				href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
 				target="_blank"
 				rel="noopener noreferrer"
 			>
-				Colab GPU ↗
+				Colab (Free GPU) ↗
 			</a>
 		</nav>
 		<div class="sl-flex social-icons">

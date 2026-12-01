@@ -10,9 +10,11 @@ This walkthrough uses **one workspace** — Acetylcholinesterase (`4EY7`) bound 
 3. `validate-config` — catch YAML typos and bad residue names in under 1 second.
 4. `interactions --config` — stream pinned PLIP 3.0.0 contacts, rank poses, and write creation-time provenance.
 
-:::tip[No local files yet?]
-You can run every step below directly in your browser using the bundled `4EY7` + Donepezil sample files — zero installation required — via the [Live 3D Workbenches](/playground/).
-:::
+## Choose How to Run This Guide
+
+- **Zero install (Browser):** Every step below runs live on bundled `4EY7` + Donepezil inputs in the [Live Workbench](/playground/existing-docking/).
+- **Free Cloud GPU (Google Colab):** Run the full form-driven notebook (docking, GNINA GPU rescoring, PLIP ranking, and GROMACS MD) in [Google Colab](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb).
+- **Local CLI (Conda):** Install once via the [Installation Guide](/getting-started/installation/) (`conda env create -f environment.yml && pip install -e .`), or test directly on the repository's bundled `examples/protein-ligand-basic/` directory.
 
 ## Starting Workspace
 

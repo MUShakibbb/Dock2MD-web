@@ -1,12 +1,93 @@
 ---
 import ContractShowcase from './ContractShowcase';
 
+const PILLARS = [
+  {
+    num: '1',
+    title: 'Chemistry-preserving docking-to-MD handoff',
+    body: 'Docking outputs such as .pdbqt strip bond orders, formal charges, and non-polar hydrogens. Dock2MD takes 3D heavy-atom coordinates strictly from the pose and chemistry strictly from your reference ligand (-l), refusing stereochemical inversions, wrong-face hydrogens, and pre-MD receptor faults before compute starts.',
+    stat: '3,026 / 3,026 synthetic inversions refused · 0 stereo false positives',
+    href: '/concepts/authority-separation/',
+    linkText: 'How chemistry gates work',
+  },
+  {
+    num: '2',
+    title: 'Single-config automated PLIP 3.0.0 & explainable ranking',
+    body: 'Instead of sorting blindly by docking score or manually clicking through top poses one by one, declare active-site Boolean (AND/OR) or soft-penalize rules, geometry grading, curated profile_csv targets, and relative weights once in YAML — across fresh runs or outputs from 7 docking engines. Transparent, reproducible triage (not a claim of superior enrichment).',
+    stat: '14 / 14 YAML faults caught in 0.46–0.63 s · 6 / 6 algebraic ranking invariants',
+    href: '/workflows/existing-docking/',
+    linkText: 'Read interactions & ranking guide',
+  },
+  {
+    num: '3',
+    title: 'Reproducible GROMACS MD & creation-time provenance',
+    body: 'Pre-pdb2gmx receptor integrity checks halt on chain breaks, covalent clashes, MSE residues, and unsupported metals. Single-system and 4-mode batch GROMACS MD (plus experimental OpenMM) write creation-time SHA-256 digests, effective parameters, and tool citations to run_manifest.json, PROVENANCE.md, and CITATION.txt.',
+    stat: '190 / 190 controlled pre-MD faults stopped · SIGKILL-safe resume',
+    href: '/workflows/molecular-dynamics/',
+    linkText: 'Inspect MD & provenance workflow',
+  },
+];
+
+const RUN_PATHS = [
+  {
+    path: 'Browser Workbench',
+    useFor: 'Zero-install evaluation, teaching & publication 3D figures',
+    covers: 'Ligand reconstruction, complex build, PLIP 3.0.0 + multi-metric ranking',
+    limits: '≤150 poses · 25 MB upload · ephemeral storage',
+    actionText: 'Open Workbench →',
+    href: '/playground/existing-docking/',
+    external: false,
+  },
+  {
+    path: 'Google Colab (Free T4 GPU)',
+    useFor: 'Full form-driven pipeline without local Linux or GPU',
+    covers: 'Filter, dock, redock, GNINA GPU rescore, PLIP ranking, GROMACS/OpenMM MD & ML export',
+    limits: 'Colab session runtime & Drive storage',
+    actionText: 'Launch Colab ↗',
+    href: 'https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb',
+    external: true,
+  },
+  {
+    path: 'Local Conda CLI',
+    useFor: 'Large screening libraries, scripted clusters & AI coding agents',
+    covers: 'All 23 commands, 13 YAML templates, 5 docking engines, 4-mode MD, Slurm/SSH',
+    limits: 'Local / cluster CPU & GPU capacity',
+    actionText: 'Install CLI →',
+    href: '/getting-started/installation/',
+    external: false,
+  },
+];
+
 const PIPELINE = [
-  { num: '01', name: 'Acquire', cmd: 'dock2md chembl / filter', live: false, href: '/workflows/full-screening/' },
-  { num: '02', name: 'Dock', cmd: 'dock2md dock (5 engines)', live: false, href: '/workflows/full-screening/' },
-  { num: '03', name: 'Reconstruct', cmd: 'dock2md build / reconstruct', live: true, href: '/playground/reconstruct/' },
-  { num: '04', name: 'Analyse & Rank', cmd: 'dock2md interactions / rank', live: true, href: '/playground/existing-docking/' },
-  { num: '05', name: 'Simulate', cmd: 'dock2md md run / Colab GPU', live: false, href: '/workflows/molecular-dynamics/' },
+  { stage: 'Acquire', cmd: 'chembl · filter', where: 'CLI / Colab', href: '/workflows/full-screening/' },
+  { stage: 'Dock', cmd: '5 engines (+ Glide/GOLD read)', where: 'CLI / Colab', href: '/workflows/full-screening/' },
+  { stage: 'Reconstruct', cmd: 'reconstruct-ligand · build', where: 'Browser · Colab · CLI', live: true, href: '/playground/reconstruct/' },
+  { stage: 'Analyse & Rank', cmd: 'interactions · rank · export', where: 'Browser · Colab · CLI', live: true, href: '/playground/existing-docking/' },
+  { stage: 'Simulate', cmd: 'md run · md plot · resume', where: 'Colab · CLI', href: '/workflows/molecular-dynamics/' },
+];
+
+const WORKBENCHES = [
+  {
+    badge: 'Start here',
+    name: 'Interactions & Ranking',
+    desc: 'Start from docking poses, pre-built complexes, or a finished interactions.csv. Configure PLIP 3.0.0 contacts, active-site rules, multi-metric weights, and export publication 3D interaction figures.',
+    io: '≤150 poses / complexes / CSV  →  3D figure + final_ranking.csv + .zip',
+    href: '/playground/existing-docking/',
+  },
+  {
+    badge: 'Stereo gate',
+    name: 'Ligand Reconstruction',
+    desc: 'Restore bond orders, formal charge, and explicit hydrogens from a complex PDB or docked PDBQT using a reference SDF or SMILES — or trigger a live ChiralInversionError refusal.',
+    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf + 3D stereo audit',
+    href: '/playground/reconstruct/',
+  },
+  {
+    badge: 'MD handoff',
+    name: 'Complex Generation (build)',
+    desc: 'Merge receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates with 3D binding-pocket inspection and SHA-256 verification.',
+    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
+    href: '/playground/complex/',
+  },
 ];
 
 const BENCHMARKS = [
@@ -20,107 +101,59 @@ const BENCHMARKS = [
     measure: 'Synthetic stereochemical inversion stress-test',
     n: '3,026',
     result: '3,026 / 3,026 refused',
-    scope: 'Crystal + Vina/Smina/GNINA PDBQTs',
+    scope: '0 / 2,339 stereo FPs on clean controls',
   },
   {
-    measure: 'Stereochemical false-positive audit (clean controls)',
-    n: '2,339',
-    result: '0 false positives',
-    scope: 'Verified intact configurations',
-  },
-  {
-    measure: 'Realised explicit wrong-face H on chiral centres (DEKOIS / Pop B)',
+    measure: 'Realised explicit wrong-face H on chiral centres',
     n: '4,630',
     result: '0.00% post-fix',
-    scope: 'Down from 39.61% / 66.1% pre-fix',
+    scope: 'Down from 39.61% (DEKOIS) / 66.1% (Pop B)',
   },
   {
-    measure: 'Controlled pre-MD fault matrix (10 single-fault classes)',
+    measure: 'Load-time YAML/CSV contracts & thrombin pose triage',
+    n: '14 + 401',
+    result: '14/14 in 0.46–0.63 s',
+    scope: '6 / 6 algebraic ranking invariants',
+  },
+  {
+    measure: 'Controlled pre-MD fault matrix (10 fault classes)',
     n: '190',
     result: '190 / 190 stopped',
     scope: '26 Astex controls (vs. 5/10 silent)',
   },
   {
-    measure: 'Load-time YAML / CSV contract preflight (validate-config)',
-    n: '14',
-    result: '14 / 14 in 0.46–0.63 s',
-    scope: 'Before any docking or MD starts',
-  },
-];
-
-const SURFACES = [
-  {
-    num: '1',
-    title: 'Declarative Config Contracts',
-    body: 'Thirteen versioned YAML templates validated at load time by dock2md validate-config before compute begins. Unknown keys, unedited A:*** placeholders, and mistyped receptor residues fail in under a second instead of silently matching zero contacts.',
-    href: '/concepts/refusal-contracts/',
-    linkText: 'Read contract reference',
-  },
-  {
-    num: '2',
-    title: 'Authority Separation & Realised-Geometry Gates',
-    body: 'Heavy-atom 3D coordinates come strictly from the docked pose; bond orders, formal charge, protonation state, and stereochemistry come strictly from your reference (-l). Realised 3D R/S, E/Z, and explicit-hydrogen geometry are verified before any file is written.',
-    href: '/concepts/authority-separation/',
-    linkText: 'How authority separation works',
-  },
-  {
-    num: '3',
-    title: 'Pre-MD Receptor Gates & SHA-256 Provenance',
-    body: 'Backbone breaks, covalent contacts, MSE residues, unsupported metals, and steric clashes halt with typed exit diagnostics before GROMACS starts. Every workflow writes creation-time SHA-256 manifests (run_manifest.json, PROVENANCE.md, CITATION.txt).',
-    href: '/workflows/molecular-dynamics/',
-    linkText: 'Inspect MD preflight gates',
-  },
-];
-
-const WORKBENCHES = [
-  {
-    num: '01',
-    name: 'Ligand Reconstruction & Stereo Gate',
-    desc: 'Restore bond orders and explicit hydrogens from a complex PDB or docked PDBQT using a reference SDF or SMILES — or test a live ChiralInversionError refusal.',
-    io: '.pdb / .pdbqt + -l .sdf  →  verified .sdf + 3D stereo audit',
-    href: '/playground/reconstruct/',
-  },
-  {
-    num: '02',
-    name: 'Complex Generation (build)',
-    desc: 'Combine receptor PDB, bond-lossy Vina/Smina/GNINA pose, and reference chemistry under strict --mode md gates with 3D pocket inspection and SHA-256 provenance.',
-    io: 'receptor.pdb + pose.pdbqt + ref.sdf  →  complex.pdb',
-    href: '/playground/complex/',
-  },
-  {
-    num: '03',
-    name: 'Interactions & Ranking',
-    desc: 'Start from docking poses, pre-built complexes, or a finished interactions.csv. Run PLIP 3.0.0 contact profiling, active-site rules (Simple / AND-OR), and multi-metric ranking on bundled samples or uploaded batches up to 150 poses.',
-    io: 'poses / complexes / interactions.csv  →  PLIP 3D + final_ranking.csv + .zip',
-    href: '/playground/existing-docking/',
+    measure: 'Multi-target ML dataset export (21 DEKOIS 2.0 targets)',
+    n: '8,420 poses',
+    result: '23.28M exact cells',
+    scope: '105/105 bundles · 332/333 macrocycles recovered',
   },
 ];
 ---
 
 <div class="d2m-home-shell d2m-landing-home not-content">
-  <!-- 1. Asymmetric 7/5 Editorial Hero + Live Contract Showcase -->
+  <!-- 1. Asymmetric 7/5 Editorial Hero + 3-Tab Live Output Showcase -->
   <section class="grid items-start gap-10 pb-12 lg:grid-cols-12" style="border-bottom: 1px solid var(--rule);">
     <div class="lg:col-span-7">
       <p
         class="d2m-mono mb-4 text-[11px] font-medium uppercase tracking-[0.08em]"
         style="color: var(--ink-3);"
       >
-        Dock2MD v0.5.1 · MIT License · Zenodo 10.5281/zenodo.24650808
+        Dock2MD v0.5.1 · MIT Open Source · Python CLI &amp; Google Colab
       </p>
       <h1
         class="d2m-serif m-0"
-        style="font-size: clamp(2.4rem, 1.5rem + 3.2vw, 3.85rem); line-height: 1.06; color: var(--ink);"
+        style="font-size: clamp(2.35rem, 1.45rem + 3.1vw, 3.65rem); line-height: 1.06; color: var(--ink);"
       >
-        Auditable structure-based workflows, from docking to MD
+        From docking poses to MD, without silent chemistry errors
       </h1>
       <p
-        class="mt-5 max-w-[60ch] text-[1.0625rem] leading-[1.65]"
+        class="mt-5 max-w-[60ch] text-[1.03rem] leading-[1.65]"
         style="color: var(--ink-2);"
       >
-        Docking formats like <code class="d2m-mono text-[0.9em]">.pdbqt</code> drop bond orders and formal charges.
-        Dock2MD separates coordinate authority from reference chemistry, refuses silent stereochemical
-        inversions and malformed configs before compute starts, and runs pinned PLIP 3.0.0 triage
-        and reproducible GROMACS MD.
+        Dock2MD is an open-source Python workflow (with a free Google Colab notebook and live browser demo)
+        for structure-based drug design. From one YAML configuration, it verifies ligand stereochemistry and
+        explicit hydrogens, automates library-scale PLIP 3.0.0 contact profiling and explainable ranking,
+        and launches reproducible GROMACS molecular dynamics.
       </p>
 
       <div class="mt-7 flex flex-wrap items-center gap-3">
@@ -143,40 +176,7 @@ const WORKBENCHES = [
           rel="noopener noreferrer"
           class="d2m-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-sm no-underline"
         >
-          Run in Google Colab (Free GPU) ↗
-        </a>
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-        <a
-          href="/getting-started/installation/"
-          class="font-medium underline underline-offset-4"
-          style="color: var(--ink-2);"
-        >
-          Installation Guide
-        </a>
-        <a
-          href="/reference/cli-commands/"
-          class="font-medium underline underline-offset-4"
-          style="color: var(--ink-2);"
-        >
-          CLI Reference (23 commands)
-        </a>
-        <a
-          href="https://github.com/MUShakibbb/Dock2MD"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="d2m-mono underline underline-offset-4"
-          style="color: var(--ink-3);"
-        >
-          GitHub (v0.5.1)
-        </a>
-        <a
-          href="#cite"
-          class="d2m-mono underline underline-offset-4"
-          style="color: var(--accent);"
-        >
-          Cite Dock2MD
+          Colab (Free GPU) ↗
         </a>
       </div>
 
@@ -187,21 +187,17 @@ const WORKBENCHES = [
         <span>
           <strong style="color: var(--ink);">Author:</strong>{' '}
           <a
-            href="https://orcid.org/0009-0007-6921-2211"
-            target="_blank"
-            rel="noopener noreferrer"
+            href="#cite"
             class="font-medium underline underline-offset-2"
             style="color: var(--ink);"
           >
             Md Misbah Uddin Shakib
           </a>
         </span>
-        <span class="d2m-mono text-[11px]" style="color: var(--ink-3);">
-          ORCID 0009-0007-6921-2211
-        </span>
-        <span style="color: var(--ink-3);">
-          · Dept. of Biochemistry &amp; Molecular Biology, MBSTU
-        </span>
+        <span style="color: var(--ink-3);">· Dept. of Biochemistry &amp; Molecular Biology, MBSTU</span>
+        <a href="#cite" class="d2m-mono underline underline-offset-2" style="color: var(--accent);">
+          Cite &amp; BibTeX ↓
+        </a>
       </div>
     </div>
 
@@ -210,59 +206,140 @@ const WORKBENCHES = [
     </div>
   </section>
 
-  <!-- 2. Five-Stage Ruled Pipeline Strip -->
+  <!-- 2. Three Balanced Core Capabilities -->
   <section class="py-10" style="border-bottom: 1px solid var(--rule);">
-    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="d2m-serif m-0 text-[1.45rem]" style="color: var(--ink);">
-        Five modular entry points — start or stop at any stage
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        What Dock2MD solves
       </h2>
       <span class="d2m-mono text-xs" style="color: var(--ink-3);">
-        Accent rule = runnable live in browser
+        Declarative YAML contracts across chemistry, triage &amp; MD
+      </span>
+    </div>
+
+    <div style="border-top: 1px solid var(--rule-strong);">
+      {PILLARS.map((p) => (
+        <div
+          class="grid gap-4 py-6 sm:grid-cols-12"
+          style="border-bottom: 1px solid var(--rule);"
+        >
+          <div
+            class="d2m-serif sm:col-span-1"
+            style="font-size: 2rem; line-height: 1; color: var(--ink-3);"
+          >
+            {p.num}
+          </div>
+          <div class="sm:col-span-11">
+            <h3 class="m-0 text-base font-semibold" style="color: var(--ink);">
+              {p.title}
+            </h3>
+            <p class="mt-2 mb-2 max-w-[70ch] text-sm leading-relaxed" style="color: var(--ink-2);">
+              {p.body}
+            </p>
+            <div class="flex flex-wrap items-baseline justify-between gap-2 pt-1">
+              <span class="d2m-mono text-xs" style="color: var(--ink-3);">
+                {p.stat}
+              </span>
+              <a
+                href={p.href}
+                class="text-xs font-medium underline underline-offset-4"
+                style="color: var(--accent);"
+              >
+                {p.linkText} →
+              </a>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- 3. Three Ways to Run Dock2MD -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Three ways to run Dock2MD
+      </h2>
+      <span class="d2m-mono text-xs" style="color: var(--ink-3);">
+        Same dock2md 0.5.1 engine &amp; YAML schema across all three
+      </span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="d2m-booktabs">
+        <thead>
+          <tr>
+            <th>Environment</th>
+            <th>Best for</th>
+            <th>Stages covered</th>
+            <th>Scope / limits</th>
+            <th class="num">Start</th>
+          </tr>
+        </thead>
+        <tbody>
+          {RUN_PATHS.map((row) => (
+            <tr>
+              <td style="color: var(--ink); font-weight: 600;">{row.path}</td>
+              <td>{row.useFor}</td>
+              <td>{row.covers}</td>
+              <td class="d2m-mono text-xs">{row.limits}</td>
+              <td class="num whitespace-nowrap">
+                <a
+                  href={row.href}
+                  target={row.external ? '_blank' : undefined}
+                  rel={row.external ? 'noopener noreferrer' : undefined}
+                  class="font-medium underline underline-offset-4"
+                  style="color: var(--accent);"
+                >
+                  {row.actionText}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 4. Five-Stage Pipeline + Live Browser Workbenches (unified, no clashing numbers) -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Pipeline &amp; live 3D workbenches
+      </h2>
+      <span class="d2m-mono text-xs" style="color: var(--ink-3);">
+        Real dock2md 0.5.1 CLI · PLIP 3.0.0 · Open Babel 3.1.1 · RDKit
       </span>
     </div>
 
     <div
-      class="grid grid-cols-1 divide-y sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0"
+      class="mb-7 grid grid-cols-1 divide-y sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0"
       style="border-top: 1px solid var(--rule-strong); border-bottom: 1px solid var(--rule); border-color: var(--rule);"
     >
       {PIPELINE.map((st) => (
         <a
           href={st.href}
-          class="group block px-3.5 py-4 no-underline transition"
+          class="group block px-3.5 py-3.5 no-underline transition"
           style={
             st.live
               ? 'border-bottom: 2px solid var(--accent); background: var(--surface);'
               : 'background: transparent;'
           }
         >
-          <div class="flex items-baseline justify-between">
-            <span class="d2m-mono text-[11px]" style="color: var(--ink-3);">{st.num}</span>
-            {st.live && (
-              <span class="d2m-mono text-[10px] font-medium uppercase tracking-wider" style="color: var(--accent);">
-                Live
-              </span>
-            )}
-          </div>
-          <div class="mt-1 text-sm font-semibold group-hover:underline" style="color: var(--ink);">
-            {st.name}
+          <div class="text-sm font-semibold group-hover:underline" style="color: var(--ink);">
+            {st.stage}
           </div>
           <div class="d2m-mono mt-1 text-[11.5px]" style="color: var(--ink-2);">
             {st.cmd}
           </div>
+          <div
+            class="d2m-mono mt-1.5 text-[10.5px]"
+            style={st.live ? 'color: var(--accent); font-weight: 500;' : 'color: var(--ink-3);'}
+          >
+            {st.where}
+          </div>
         </a>
       ))}
-    </div>
-  </section>
-
-  <!-- 3. Live Browser Workbenches (Ruled Launch List) -->
-  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
-    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
-        Live 3D Workbenches
-      </h2>
-      <p class="m-0 text-sm" style="color: var(--ink-2);">
-        Backed by the real <code class="d2m-mono text-xs">dock2md 0.5.1</code> CLI (<code class="d2m-mono text-xs">openbabel=3.1.1</code>, <code class="d2m-mono text-xs">plip=3.0.0</code>, <code class="d2m-mono text-xs">rdkit</code>) and 3Dmol.js.
-      </p>
     </div>
 
     <div style="border-top: 1px solid var(--rule-strong);">
@@ -272,10 +349,19 @@ const WORKBENCHES = [
           class="group grid items-baseline gap-3 py-4 no-underline transition sm:grid-cols-12"
           style="border-bottom: 1px solid var(--rule);"
         >
-          <div class="d2m-mono text-xs sm:col-span-1" style="color: var(--ink-3);">
-            {wb.num}
+          <div class="sm:col-span-2">
+            <span
+              class="d2m-mono inline-block rounded-[2px] border px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-wider"
+              style={
+                wb.badge === 'Start here'
+                  ? 'border-color: var(--accent); background: var(--accent-wash); color: var(--accent);'
+                  : 'border-color: var(--rule-strong); background: var(--raised); color: var(--ink-2);'
+              }
+            >
+              {wb.badge}
+            </span>
           </div>
-          <div class="sm:col-span-6">
+          <div class="sm:col-span-5">
             <div class="text-[0.975rem] font-semibold group-hover:underline" style="color: var(--ink);">
               {wb.name}
             </div>
@@ -294,133 +380,18 @@ const WORKBENCHES = [
     </div>
   </section>
 
-  <!-- 3b. Documentation & Guides Directory (ensures all 18 guides are 1 click from the landing page) -->
+  <!-- 5. Verified Verification Evidence + Explicit Scope Boundary -->
   <section class="py-10" style="border-bottom: 1px solid var(--rule);">
     <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
       <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
-        Documentation &amp; Practical Guides
-      </h2>
-      <a
-        href="/getting-started/quickstart/"
-        class="text-sm font-medium underline underline-offset-4"
-        style="color: var(--accent);"
-      >
-        Start with the 5-Minute Quick Start →
-      </a>
-    </div>
-
-    <div
-      class="grid gap-8 pt-5 md:grid-cols-3"
-      style="border-top: 1px solid var(--rule-strong);"
-    >
-      <div>
-        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
-          Start &amp; Core Concepts
-        </div>
-        <ul class="m-0 list-none space-y-2 p-0 text-sm">
-          <li>
-            <a href="/getting-started/quickstart/" class="font-medium underline underline-offset-4" style="color: var(--ink);">
-              5-Minute Quick Start →
-            </a>
-          </li>
-          <li>
-            <a href="/getting-started/installation/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Installation (Conda, WSL2 &amp; Colab)
-            </a>
-          </li>
-          <li>
-            <a href="/concepts/authority-separation/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Authority Separation &amp; Stereo Gates
-            </a>
-          </li>
-          <li>
-            <a href="/concepts/refusal-contracts/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Refusal Contracts &amp; Provenance
-            </a>
-          </li>
-          <li>
-            <a href="/concepts/scope-and-limits/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Scope &amp; Honest Limits
-            </a>
-          </li>
-        </ul>
-      </div>
-
-      <div>
-        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
-          Step-by-Step Tutorials
-        </div>
-        <ul class="m-0 list-none space-y-2 p-0 text-sm">
-          <li>
-            <a href="/tutorials/pdbqt-to-sdf-without-bond-loss/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              PDBQT to SDF Without Bond/Stereo Loss
-            </a>
-          </li>
-          <li>
-            <a href="/tutorials/docking-to-gromacs-md/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Docking Pose to GROMACS MD
-            </a>
-          </li>
-          <li>
-            <a href="/tutorials/plip-interaction-ranking/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              PLIP Active-Site Filtering &amp; Ranking
-            </a>
-          </li>
-          <li>
-            <a href="/tutorials/ai-agents-and-automation/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Using Dock2MD With AI Coding Agents
-            </a>
-          </li>
-        </ul>
-      </div>
-
-      <div>
-        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
-          Workflows &amp; Reference
-        </div>
-        <ul class="m-0 list-none space-y-2 p-0 text-sm">
-          <li>
-            <a href="/workflows/existing-docking/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Existing-Docking &amp; PLIP Guide
-            </a>
-          </li>
-          <li>
-            <a href="/workflows/molecular-dynamics/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Molecular Dynamics &amp; Google Colab
-            </a>
-          </li>
-          <li>
-            <a href="/reference/cli-commands/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              CLI Commands (23) &amp; Exit Codes
-            </a>
-          </li>
-          <li>
-            <a href="/reference/yaml-templates/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              YAML Templates (13) Reference
-            </a>
-          </li>
-          <li>
-            <a href="/reference/comparison-and-faq/" class="underline underline-offset-4" style="color: var(--ink-2);">
-              Tool Comparison &amp; FAQ
-            </a>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- 4. Publication Booktabs Benchmark Table -->
-  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
-    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
-        Measured Verification Evidence
+        Measured verification evidence
       </h2>
       <a
         href="/reference/benchmarks/"
         class="text-sm font-medium underline underline-offset-4"
         style="color: var(--accent);"
       >
-        Full methodology & Zenodo DOIs →
+        Full benchmarks &amp; Zenodo archives →
       </a>
     </div>
 
@@ -446,74 +417,118 @@ const WORKBENCHES = [
         </tbody>
       </table>
     </div>
-    <p class="mt-3 text-xs" style="color: var(--ink-3);">
-      Table 1. Verification measurements archived with the <code class="d2m-mono">v0.5.0</code> manuscript release
-      (7,883 passing non-slow automated tests; Zenodo DOI: 10.5281/zenodo.24650808). Software current release: <code class="d2m-mono">v0.5.1</code>.
+    <p class="mt-3 mb-0 text-xs leading-relaxed" style="color: var(--ink-3);">
+      Table 1. Verification measurements archived on the frozen <code class="d2m-mono">v0.5.0</code> manuscript baseline
+      (current release: <code class="d2m-mono">v0.5.1</code>).
+    </p>
+    <p class="mt-2 mb-0 text-xs leading-relaxed" style="color: var(--ink-2);">
+      <strong style="color: var(--ink);">Honest scope boundary:</strong> Dock2MD does not replace docking engines or
+      force fields, does not predict ligand pKa/protonation states (prepare target-pH microstates upstream in{' '}
+      <code class="d2m-mono">-l</code>), and claims no virtual-screening BEDROC or QSAR enrichment superiority over
+      standalone docking or ECFP4 (<a href="/concepts/scope-and-limits/" class="underline" style="color: var(--accent);">full scope &amp; limits</a>).
     </p>
   </section>
 
-  <!-- 5. Three Fail-Loud Contract Surfaces (2:1 Asymmetric Ruled List) -->
-  <section class="py-10">
-    <h2 class="d2m-serif mb-6 mt-0 text-[1.6rem]" style="color: var(--ink);">
-      Three fail-loud contract surfaces
-    </h2>
-
-    <div style="border-top: 1px solid var(--rule-strong);">
-      {SURFACES.map((s) => (
-        <div
-          class="grid gap-4 py-6 sm:grid-cols-12"
-          style="border-bottom: 1px solid var(--rule);"
-        >
-          <div
-            class="d2m-serif sm:col-span-2"
-            style="font-size: 2.25rem; line-height: 1; color: var(--ink-3);"
-          >
-            {s.num}
-          </div>
-          <div class="sm:col-span-10">
-            <h3 class="m-0 text-base font-semibold" style="color: var(--ink);">
-              {s.title}
-            </h3>
-            <p class="mt-2 mb-2 max-w-[65ch] text-sm leading-relaxed" style="color: var(--ink-2);">
-              {s.body}
-            </p>
-            <a
-              href={s.href}
-              class="text-xs font-medium underline underline-offset-4"
-              style="color: var(--accent);"
-            >
-              {s.linkText} →
-            </a>
-          </div>
-        </div>
-      ))}
+  <!-- 6. Curated Guides & Reference -->
+  <section class="py-10" style="border-bottom: 1px solid var(--rule);">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
+        Practical guides &amp; reference
+      </h2>
+      <span class="d2m-mono text-xs" style="color: var(--ink-3);">
+        Agent summary: <a href="/llms.txt" class="underline" style="color: var(--ink-2);">/llms.txt</a>
+      </span>
     </div>
 
-    <div class="mt-8 flex flex-wrap items-center justify-between gap-4 text-xs" style="color: var(--ink-3);">
-      <span>
-        Need GPU docking or multi-ns GROMACS production runs? Use the{' '}
-        <a
-          href="https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="underline underline-offset-2"
-          style="color: var(--ink);"
-        >
-          Google Colab T4 notebook
-        </a>{' '}
-        or install the{' '}
-        <a href="/getting-started/installation/" class="underline underline-offset-2" style="color: var(--ink);">
-          local Conda CLI
-        </a>.
-      </span>
-      <span class="d2m-mono">
-        Agent reference: <a href="/llms.txt" class="underline" style="color: var(--ink-2);">/llms.txt</a>
-      </span>
+    <div class="grid gap-8 pt-4 md:grid-cols-3" style="border-top: 1px solid var(--rule-strong);">
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Step-by-Step Tutorials
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/tutorials/pdbqt-to-sdf-without-bond-loss/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              PDBQT to SDF Without Bond/Stereo Loss
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/plip-interaction-ranking/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              PLIP Active-Site Filtering &amp; Ranking
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/docking-to-gromacs-md/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Docking Pose to GROMACS MD
+            </a>
+          </li>
+          <li>
+            <a href="/tutorials/ai-agents-and-automation/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Using Dock2MD With AI Coding Agents
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Workflow Guides
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/workflows/ligand-reconstruction/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Ligand Reconstruction
+            </a>
+          </li>
+          <li>
+            <a href="/workflows/complex-generation/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Complex Generation
+            </a>
+          </li>
+          <li>
+            <a href="/workflows/existing-docking/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Existing-Docking &amp; PLIP Ranking
+            </a>
+          </li>
+          <li>
+            <a href="/workflows/full-screening/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Screening &amp; ML Dataset Export
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="d2m-mono mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          Reference &amp; Contracts
+        </div>
+        <ul class="m-0 list-none space-y-2 p-0 text-sm">
+          <li>
+            <a href="/reference/cli-commands/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              CLI Commands (23) &amp; Exit Codes
+            </a>
+          </li>
+          <li>
+            <a href="/reference/yaml-templates/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              YAML Templates (13)
+            </a>
+          </li>
+          <li>
+            <a href="/concepts/refusal-contracts/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Refusal Contracts &amp; Provenance
+            </a>
+          </li>
+          <li>
+            <a href="/reference/comparison-and-faq/" class="underline underline-offset-4" style="color: var(--ink-2);">
+              Tool Comparison &amp; FAQ
+            </a>
+          </li>
+        </ul>
+      </div>
     </div>
   </section>
 
-  <!-- 6. Author & Citation Section -->
-  <section id="cite" class="py-10" style="border-top: 1px solid var(--rule);">
+  <!-- 7. Author & Citation -->
+  <section id="cite" class="pt-10">
     <div class="mb-5 flex flex-wrap items-baseline justify-between gap-2">
       <h2 class="d2m-serif m-0 text-[1.6rem]" style="color: var(--ink);">
         Author &amp; Citation
@@ -523,7 +538,7 @@ const WORKBENCHES = [
         class="text-sm font-medium underline underline-offset-4"
         style="color: var(--accent);"
       >
-        Archives, DOIs &amp; CITATION.cff →
+        All archives &amp; CITATION.cff →
       </a>
     </div>
 
@@ -597,7 +612,7 @@ const WORKBENCHES = [
           </ul>
           <p class="mt-2.5 mb-0 text-xs" style="color: var(--ink-3);">
             Every Dock2MD run also writes a <code class="d2m-mono">CITATION.txt</code> listing the exact external tools
-            (RDKit, PLIP, Open Babel, Vina/Smina/GNINA, ACPYPE, GROMACS) invoked — cite those tools as well.
+            invoked (RDKit, PLIP, Open Babel, docking engines, ACPYPE, GROMACS) — cite those tools as well.
           </p>
         </div>
       </div>

@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 
+type TabId = 'refused' | 'accepted' | 'ranked';
+
 export default function ContractShowcase() {
-  const [tab, setTab] = useState<'refused' | 'accepted'>('refused');
+  const [tab, setTab] = useState<TabId>('refused');
 
   return (
     <div
       className="d2m-panel overflow-hidden"
       style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--rule-strong)' }}
     >
-      {/* Header bar with Accepted / Refused segmented switch */}
+      {/* Header bar with Refused / Accepted / Ranked switch */}
       <div
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2"
         style={{ backgroundColor: 'var(--raised)', borderColor: 'var(--rule)' }}
@@ -30,7 +32,7 @@ export default function ContractShowcase() {
                 : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)' }
             }
           >
-            Refused (exit 1)
+            Refused
           </button>
           <button
             type="button"
@@ -42,7 +44,19 @@ export default function ContractShowcase() {
                 : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)', borderColor: 'var(--rule-strong)' }
             }
           >
-            Accepted (exit 0)
+            Accepted
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('ranked')}
+            className="border-l px-2.5 py-1 font-medium transition"
+            style={
+              tab === 'ranked'
+                ? { backgroundColor: 'var(--accent)', color: 'var(--accent-ink)', borderColor: 'var(--rule-strong)' }
+                : { backgroundColor: 'var(--surface)', color: 'var(--ink-2)', borderColor: 'var(--rule-strong)' }
+            }
+          >
+            Ranked (PLIP)
           </button>
         </div>
       </div>
@@ -52,7 +66,7 @@ export default function ContractShowcase() {
         className="d2m-code-scroll overflow-x-auto p-4 font-mono text-[12px] leading-[1.6]"
         style={{ backgroundColor: 'var(--code-bg)', color: 'var(--code-ink)' }}
       >
-        {tab === 'refused' ? (
+        {tab === 'refused' && (
           <pre className="m-0 whitespace-pre-wrap break-words">
             <span style={{ color: 'var(--ink-3)' }}>$ </span>
             <span>
@@ -61,7 +75,8 @@ export default function ContractShowcase() {
             </span>
             {'\n\n'}
             <span style={{ color: 'var(--refused)', fontWeight: 600 }}>
-              ERROR: Dock2MD failed: The pose&apos;s coordinates invert 1 stereo element(s) the reference chemistry declares: C6.
+              ERROR: Dock2MD failed: The pose&apos;s coordinates invert 1 stereo element(s) the reference chemistry
+              declares: C6.
             </span>
             {'\n'}
             <span style={{ color: 'var(--ink-2)' }}>
@@ -79,7 +94,9 @@ export default function ContractShowcase() {
             {'\n'}
             <span style={{ color: 'var(--refused)' }}>DOCK2MD_OUTCOME: typed_error ChiralInversionError</span>
           </pre>
-        ) : (
+        )}
+
+        {tab === 'accepted' && (
           <pre className="m-0 whitespace-pre-wrap break-words">
             <span style={{ color: 'var(--ink-3)' }}>$ </span>
             <span>
@@ -93,11 +110,29 @@ export default function ContractShowcase() {
             {'\n  '}atoms: 57 (28 heavy)
             {'\n  '}net formal charge: +0
             {'\n'}
-            <span style={{ color: 'var(--ink-3)' }}>
-              Dependencies used (please cite): RDKit 2026.3.6
-            </span>
+            <span style={{ color: 'var(--ink-3)' }}>Dependencies used (please cite): RDKit 2026.3.6</span>
             {'\n'}
             <span style={{ color: 'var(--ink-3)' }}># Verified realised 3D R/S + explicit-H geometry in 0.34 s</span>
+          </pre>
+        )}
+
+        {tab === 'ranked' && (
+          <pre className="m-0 whitespace-pre">
+            <span style={{ color: 'var(--ink-3)' }}>$ </span>
+            <span>dock2md interactions --config workflow_existing_docking.yaml</span>
+            {'\n\n'}
+            <span style={{ color: 'var(--ink-3)' }}>rank  compound        score   key_res  pocket  profile  elig</span>
+            {'\n'}
+            <span style={{ color: 'var(--ok)', fontWeight: 600 }}>1</span>
+            {'     CHEMBL1179697  -13.178   1.00    0.86    1.00    pass\n'}
+            <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>2</span>
+            {'     CHEMBL1081032  -11.659   1.00    1.00    1.00    pass\n'}
+            <span style={{ color: 'var(--ink-3)', fontWeight: 600 }}>3</span>
+            {'     CHEMBL1082979   -9.569   0.00    0.43    0.33    pass\n\n'}
+            <span style={{ color: 'var(--ink-3)' }}>
+              # 113 PLIP 3.0.0 contacts · weighted_rank_sum · 0.34 s{'\n'}
+              # Wrote interactions.csv, final_ranking.csv, run_manifest.json
+            </span>
           </pre>
         )}
       </div>
@@ -109,15 +144,17 @@ export default function ContractShowcase() {
       >
         <span className="d2m-mono text-[11px]">
           {tab === 'refused'
-            ? 'No corrupted SDF written · 0.35 s'
-            : 'Coordinate authority = pose · Chemistry authority = -l'}
+            ? 'Exit 1 · no corrupted SDF written · 0.35 s'
+            : tab === 'accepted'
+            ? 'Exit 0 · pose coordinates + reference chemistry'
+            : 'Single YAML · 6-metric PLIP + affinity ranking'}
         </span>
         <a
-          href="/playground/reconstruct/"
+          href={tab === 'ranked' ? '/playground/existing-docking/' : '/playground/reconstruct/'}
           className="font-medium underline underline-offset-4"
           style={{ color: 'var(--accent)' }}
         >
-          Run this test live in browser →
+          {tab === 'ranked' ? 'Try ranking live in browser →' : 'Run this check live in browser →'}
         </a>
       </div>
     </div>
