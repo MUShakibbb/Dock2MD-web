@@ -448,6 +448,9 @@ export default function YamlCodeEditor({
             <div
               key={idx}
               style={{
+                margin: 0,
+                height: '20px',
+                lineHeight: '20px',
                 backgroundColor: flashLine === idx ? '#fff8c5' : undefined,
                 color: flashLine === idx ? '#24292f' : '#8c959f',
               }}
@@ -469,7 +472,9 @@ export default function YamlCodeEditor({
               <div
                 key={idx}
                 style={{
-                  minHeight: '20px',
+                  margin: 0,
+                  height: '20px',
+                  lineHeight: '20px',
                   backgroundColor: flashLine === idx ? '#fff8c5' : undefined,
                 }}
               >

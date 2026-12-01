@@ -100,14 +100,29 @@ const HIDDEN_RANKING_COLS = new Set([
   'docking_engine',
   'score_name',
   'score_direction',
+  'docking_score_direction',
   'score_units',
   'ranking_strategy',
   'representative_pose_primary_metric',
   'ranking_effective_weights',
+  'execution_primary_score',
+  'ranking_metrics_requested_count',
+  'ranking_metrics_available_count',
+  'is_reference_compound',
+  'fingerprint_similarity_binary',
 ]);
+
+function isCompactHiddenCol(col: string): boolean {
+  return (
+    HIDDEN_RANKING_COLS.has(col) ||
+    col.endsWith('_details') ||
+    (col.endsWith('_rank') && col !== 'final_rank')
+  );
+}
 
 function prettyColLabel(col: string): string {
   const map: Record<string, string> = {
+    heavy_atom_count: 'Heavy Atoms',
     docking_score_per_heavy_atom: 'LE (Score/HA)',
     hydrogen_bonds: 'H-Bonds',
     important_residue_coverage: 'Imp. Res.',
@@ -119,6 +134,8 @@ function prettyColLabel(col: string): string {
     cnn_score: 'CNN Score',
     cnn_affinity: 'CNN Aff.',
     minimized_affinity: 'Min. Aff.',
+    aggregate_rank_value: 'Agg. Rank',
+    dscore: 'D-Score',
     composite_score: 'Composite',
     composite_rank_sum: 'Rank Sum',
     weighted_rank_sum: 'W-Rank Sum',
@@ -175,6 +192,7 @@ export default function ExistingDockingPlayground() {
   const [complexCache, setComplexCache] = useState<Record<string, string>>({});
   const [loadingComplexKey, setLoadingComplexKey] = useState<string | null>(null);
   const [activeTypes, setActiveTypes] = useState<string[]>(Object.keys(PLIP_COLORS));
+  const [showAllRankCols, setShowAllRankCols] = useState(false);
 
   const pollAbortRef = useRef<boolean>(false);
 
@@ -382,12 +400,23 @@ export default function ExistingDockingPlayground() {
     return counts;
   }, [activePoseCoords]);
 
-  // Dynamic extra metric columns from final_ranking.csv
+  // Dynamic extra metric columns from final_ranking.csv (hide bulky JSON detail blobs by default)
   const extraRankingCols = useMemo(() => {
     if (!result?.ranking?.length) return [];
     const keys = Object.keys(result.ranking[0]);
-    return keys.filter((k) => !HIDDEN_RANKING_COLS.has(k) && result.ranking.some((r) => (r[k] ?? '') !== ''));
-  }, [result]);
+    const coreAlways = new Set([
+      'final_rank',
+      'compound_id',
+      'representative_pose',
+      'interaction_eligibility_pass',
+      'docking_score',
+    ]);
+    return keys.filter((k) => {
+      if (coreAlways.has(k)) return false;
+      if (!showAllRankCols && isCompactHiddenCol(k)) return false;
+      return result.ranking.some((r) => (r[k] ?? '') !== '');
+    });
+  }, [result, showAllRankCols]);
 
   const toggleType = (key: string) => {
     setActiveTypes((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
@@ -947,11 +976,20 @@ export default function ExistingDockingPlayground() {
                     : ''}{' '}
                   compounds)
                 </span>
-                {allComplexKeys.length > 0 && (
-                  <span className="font-normal text-[11px] text-slate-500">
-                    Click any row with a 3D badge to load its reconstructed complex + PLIP contacts
-                  </span>
-                )}
+                <div className="flex items-center gap-3">
+                  {allComplexKeys.length > 0 && (
+                    <span className="font-normal text-[11px] text-slate-500">
+                      Click any row with a 3D badge to load its complex + PLIP contacts
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRankCols((v) => !v)}
+                    className="rounded-md border border-slate-300 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {showAllRankCols ? 'Compact Columns' : 'Show All CSV Columns'}
+                  </button>
+                </div>
               </div>
               <div className="d2m-code-scroll max-h-96 overflow-auto">
                 <table className="w-full text-left text-xs">
