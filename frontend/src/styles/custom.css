@@ -150,24 +150,24 @@ main h1[id='_top'] {
   color: var(--ink);
 }
 
-.sl-markdown-content h2 {
+.sl-markdown-content h2:not(:where(.not-content *)) {
   border-top: 1px solid var(--rule);
   padding-top: 1.25rem;
   margin-top: 2.5rem;
 }
 
-.sl-markdown-content p,
-.sl-markdown-content li {
+.sl-markdown-content p:not(:where(.not-content *)),
+.sl-markdown-content li:not(:where(.not-content *)) {
   color: var(--ink-2);
   line-height: 1.68;
 }
 
-.sl-markdown-content strong {
+.sl-markdown-content strong:not(:where(.not-content *)) {
   color: var(--ink);
   font-weight: 600;
 }
 
-.sl-markdown-content code:not(pre code) {
+.sl-markdown-content code:not(pre code):not(:where(.not-content *)) {
   font-family: var(--font-mono-ui);
   font-size: 0.875em;
   background-color: var(--raised);
@@ -177,13 +177,13 @@ main h1[id='_top'] {
   color: var(--ink);
 }
 
-.sl-markdown-content table {
+.sl-markdown-content table:not(:where(.not-content *)) {
   border-collapse: collapse;
   width: 100%;
   font-size: 0.9rem;
 }
 
-.sl-markdown-content th {
+.sl-markdown-content th:not(:where(.not-content *)) {
   text-align: left;
   font-weight: 600;
   color: var(--ink);
@@ -193,7 +193,7 @@ main h1[id='_top'] {
   background: transparent;
 }
 
-.sl-markdown-content td {
+.sl-markdown-content td:not(:where(.not-content *)) {
   border-bottom: 1px solid var(--rule);
   padding: 0.55rem 0.75rem;
   color: var(--ink-2);
