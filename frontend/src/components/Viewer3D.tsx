@@ -96,7 +96,6 @@ export default function Viewer3D({
                 fontColor: '#fef3c7',
                 backgroundColor: '#92400e',
                 backgroundOpacity: 0.88,
-                borderRadius: 6,
                 inFront: true,
               }, { serial });
             }

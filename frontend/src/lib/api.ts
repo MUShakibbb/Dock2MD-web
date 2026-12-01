@@ -10,7 +10,10 @@ import type {
 export function getApiBase(): string {
   const configured = (import.meta.env.PUBLIC_API_URL as string | undefined)?.trim();
   if (configured) return configured.replace(/\/+$/, '');
-  if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
     return 'http://127.0.0.1:8000';
   }
   return 'https://dock2md-api.onrender.com';
