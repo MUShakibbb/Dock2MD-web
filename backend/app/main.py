@@ -353,7 +353,10 @@ async def _prepare_existing_docking_kwargs(
             if receptor_bytes is None and wants_sample_rec and spec.get("receptor_file"):
                 receptor_filename = spec["receptor_file"]
                 receptor_bytes = sample_path(receptor_filename).read_bytes()
-            if profile_csv_bytes is None and spec.get("profile_csv_text"):
+            wants_sample_profile = ref_pose_upload is None and (
+                not yaml_provided or "profile_csv:" in yaml_text
+            )
+            if profile_csv_bytes is None and wants_sample_profile and spec.get("profile_csv_text"):
                 profile_csv_bytes = str(spec["profile_csv_text"]).encode("utf-8")
         else:
             raise HTTPException(status_code=400, detail=f"Unsupported sample mode '{mode}'.")
@@ -625,7 +628,7 @@ async def api_validate_config(
             scsv_bytes = sample_path(spec["summary_csv"]).read_bytes()
         if ccsv_bytes is None and spec.get("coordinates_csv"):
             ccsv_bytes = sample_path(spec["coordinates_csv"]).read_bytes()
-        if prof_bytes is None and spec.get("profile_csv_text"):
+        if prof_bytes is None and ref_pose_up is None and spec.get("profile_csv_text"):
             prof_bytes = str(spec["profile_csv_text"]).encode("utf-8")
 
     async with _COMPUTE_SEMAPHORE:

@@ -709,13 +709,24 @@ def _sanitize_existing_docking_yaml(
             "fingerprint_similarity"
         )
         if isinstance(sim_blk, dict) and sim_blk.get("enabled", True) is not False:
-            if profile_csv_rel:
+            rc_existing = (
+                sim_blk.get("reference_compound")
+                if isinstance(sim_blk.get("reference_compound"), dict)
+                else {}
+            )
+            wants_pose = "pose" in rc_existing and "profile_csv" not in rc_existing
+            if wants_pose and reference_pose_rel:
+                rc_dict: dict[str, Any] = {"pose": reference_pose_rel}
+                if reference_ligand_rel:
+                    rc_dict["ligand_reference"] = reference_ligand_rel
+                sim_blk["reference_compound"] = rc_dict
+            elif profile_csv_rel:
                 sim_blk["reference_compound"] = {"profile_csv": profile_csv_rel}
                 # Per interaction_profile.csv spec, geometry grading must stay off for curated profiles
                 if isinstance(sim_blk.get("geometry"), dict):
                     sim_blk["geometry"]["enabled"] = False
             elif reference_pose_rel:
-                rc_dict: dict[str, Any] = {"pose": reference_pose_rel}
+                rc_dict = {"pose": reference_pose_rel}
                 if reference_ligand_rel:
                     rc_dict["ligand_reference"] = reference_ligand_rel
                 sim_blk["reference_compound"] = rc_dict

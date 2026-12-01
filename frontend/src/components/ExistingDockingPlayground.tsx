@@ -115,19 +115,15 @@ function appendWorkflowFormData(
     if (slots.receptorFile) fd.append('receptor_file', slots.receptorFile);
   }
 
-  if (cfg.inputMode !== 'complexes') {
-    if (slots.refPoseFile) {
-      fd.append('reference_pose_file', slots.refPoseFile);
-      if (slots.refLigandFile) fd.append('reference_ligand_file', slots.refLigandFile);
-    }
-    if (slots.profileCsvFile) {
+  if (cfg.inputMode !== 'complexes' && cfg.rankingEnabled && cfg.metrics.interaction_similarity?.enabled) {
+    if (cfg.similaritySource === 'pose') {
+      if (slots.refPoseFile) {
+        fd.append('reference_pose_file', slots.refPoseFile);
+        if (slots.refLigandFile) fd.append('reference_ligand_file', slots.refLigandFile);
+      }
+    } else if (slots.profileCsvFile) {
       fd.append('profile_csv_file', slots.profileCsvFile);
-    } else if (
-      cfg.rankingEnabled &&
-      cfg.metrics.interaction_similarity?.enabled &&
-      cfg.similaritySource === 'profile_csv' &&
-      cfg.profileCsvText.trim()
-    ) {
+    } else if (cfg.profileCsvText.trim()) {
       fd.append('profile_csv_text', cfg.profileCsvText);
     }
   }
@@ -287,12 +283,20 @@ export default function ExistingDockingPlayground() {
         );
       }
     } else if (kind === 'placeholder') {
-      base = base.replace(
-        '\nranking:',
-        '\nbinding_requirements:\n  enabled: true\n  mode: filter\n  essential_residues:\n    - residue: A:***\n      interaction: hydrogen_bond\n\nranking:'
-      );
+      if (base.includes('binding_requirements:')) {
+        base = base.replace(/- residue:\s*\S+/, '- residue: A:***');
+      } else {
+        base = base.replace(
+          '\nranking:',
+          '\nbinding_requirements:\n  enabled: true\n  mode: filter\n  essential_residues:\n    - residue: A:***\n      interaction: hydrogen_bond\n\nranking:'
+        );
+      }
     } else if (kind === 'typo_key') {
-      base = base.replace('strategy:', 'stratgey:');
+      if (base.includes('strategy:')) {
+        base = base.replace('strategy:', 'stratgey:');
+      } else {
+        base = base.replace('enabled:', 'enabeld:');
+      }
     }
     setYamlText(base);
     setRawEdited(true);

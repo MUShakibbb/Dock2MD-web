@@ -728,3 +728,53 @@ output:
         assert v_resp.status_code == 200, v_resp.text
         assert v_resp.json()["ok"] is False
         assert "295" in (v_resp.json().get("error") or "")
+
+
+def test_reference_pose_not_overridden_by_bundled_profile_csv():
+    """Regression: YAML declaring reference_compound.pose + geometry must never be silently
+    overwritten by a bundled/stale profile_csv_bytes payload."""
+    spec = EXISTING_DOCKING_SAMPLES["ache_interactions_csv"]
+    pose_yaml = """receptor: receptor.pdb
+
+interactions_csv:
+  enabled: true
+  path: prior_run/interactions.csv
+
+ranking:
+  enabled: true
+  strategy: rank_sum
+  primary_metric: docking_score
+  metrics:
+    docking_score: {}
+    interaction_similarity:
+      enabled: true
+      reference_compound:
+        pose: reference/ache_complex.pdb
+      geometry:
+        enabled: true
+
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+  run_manifest: output/run_manifest.json
+"""
+    res = run_existing_docking(
+        yaml_text=pose_yaml,
+        mode="interactions_csv",
+        receptor_bytes=sample_path(spec["receptor_file"]).read_bytes(),
+        receptor_filename=spec["receptor_file"],
+        interactions_csv_bytes=sample_path(spec["interactions_csv"]).read_bytes(),
+        summary_csv_bytes=sample_path(spec["summary_csv"]).read_bytes(),
+        coordinates_csv_bytes=sample_path(spec["coordinates_csv"]).read_bytes(),
+        reference_pose_bytes=sample_path("ache_complex.pdb").read_bytes(),
+        reference_pose_filename="ache_complex.pdb",
+        reference_ligand_bytes=sample_path("ache_donepezil_ref.sdf").read_bytes(),
+        reference_ligand_filename="ache_donepezil_ref.sdf",
+        profile_csv_bytes=DEFAULT_PROFILE_CSV.encode("utf-8"),
+    )
+    assert res["ok"] is True, res.get("error") or res.get("stderr")
+    sanitized = res.get("sanitized_yaml") or ""
+    assert "pose: reference/ache_complex.pdb" in sanitized
+    assert "profile_csv:" not in sanitized
+    assert "enabled: true" in sanitized
+

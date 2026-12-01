@@ -482,7 +482,18 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
                   <th className="num px-3 py-2 font-semibold">Rank</th>
                   <th className="px-3 py-2 font-semibold">Compound</th>
                   <th className="num px-3 py-2 font-semibold">Pose</th>
-                  <th className="num px-3 py-2 font-semibold">Score (kcal/mol)</th>
+                  <th className="num px-3 py-2 font-semibold">
+                    {(() => {
+                      const row0 = result.ranking[0];
+                      const units = (row0?.score_units || '').trim();
+                      if (units) return `Score (${units})`;
+                      const sname = (row0?.score_name || '').toLowerCase();
+                      if (sname.includes('cnn')) return 'Score (CNN)';
+                      const eng = (row0?.docking_engine || '').toLowerCase();
+                      if (['vina', 'smina', 'autodock4'].includes(eng)) return 'Score (kcal/mol)';
+                      return 'Score';
+                    })()}
+                  </th>
                   <th className="px-3 py-2 font-semibold">Eligibility</th>
                   {extraRankingCols.map((c) => (
                     <th key={c} className="num whitespace-nowrap px-3 py-2 font-semibold" title={c}>
