@@ -8,47 +8,6 @@
    Scientific & Technical Design System (Ink on Lab Paper + Deep Lab Slate)
    ========================================================================== */
 :root,
-:root[data-theme='dark'] {
-  --paper: #0e1218;
-  --surface: #141a22;
-  --raised: #1a212b;
-  --rule: #262e39;
-  --rule-strong: #3a4553;
-  --ink: #e6e9ee;
-  --ink-2: #a3adbb;
-  --ink-3: #7a8696;
-  --accent: #8fa2ff;
-  --accent-hover: #a8b7ff;
-  --accent-ink: #0e1218;
-  --accent-wash: #1b2140;
-  --ok: #5cc38d;
-  --ok-wash: rgba(92, 195, 141, 0.12);
-  --refused: #ff7b72;
-  --refused-wash: rgba(255, 123, 114, 0.12);
-  --warn: #e3b341;
-  --warn-wash: rgba(227, 179, 65, 0.12);
-
-  /* YAML / CSV Editor tokens (GitHub Dark harmonious) */
-  --code-bg: #11161d;
-  --code-gutter: #161c24;
-  --code-border: #2a3340;
-  --code-ink: #e6edf3;
-  --code-muted: #8b949e;
-  --code-key: #7ee787;
-  --code-str: #a5d6ff;
-  --code-num: #79c0ff;
-  --code-num-bg: rgba(121, 192, 255, 0.14);
-  --code-res: #d2a8ff;
-  --code-res-bg: rgba(210, 168, 255, 0.14);
-  --code-opt: #ffa657;
-  --code-opt-bg: rgba(255, 166, 87, 0.14);
-  --code-bool-t: #56d364;
-  --code-bool-t-bg: rgba(86, 211, 100, 0.14);
-  --code-bool-f: #ff7b72;
-  --code-bool-f-bg: rgba(255, 123, 114, 0.15);
-  --code-flash: rgba(227, 179, 65, 0.22);
-}
-
 :root[data-theme='light'] {
   --paper: #fbfaf7;
   --surface: #ffffff;
@@ -88,6 +47,47 @@
   --code-bool-f: #cf222e;
   --code-bool-f-bg: #ffebe9;
   --code-flash: #fff8c5;
+}
+
+:root[data-theme='dark'] {
+  --paper: #0e1218;
+  --surface: #141a22;
+  --raised: #1a212b;
+  --rule: #262e39;
+  --rule-strong: #3a4553;
+  --ink: #e6e9ee;
+  --ink-2: #a3adbb;
+  --ink-3: #7a8696;
+  --accent: #8fa2ff;
+  --accent-hover: #a8b7ff;
+  --accent-ink: #0e1218;
+  --accent-wash: #1b2140;
+  --ok: #5cc38d;
+  --ok-wash: rgba(92, 195, 141, 0.12);
+  --refused: #ff7b72;
+  --refused-wash: rgba(255, 123, 114, 0.12);
+  --warn: #e3b341;
+  --warn-wash: rgba(227, 179, 65, 0.12);
+
+  /* YAML / CSV Editor tokens (GitHub Dark harmonious) */
+  --code-bg: #11161d;
+  --code-gutter: #161c24;
+  --code-border: #2a3340;
+  --code-ink: #e6edf3;
+  --code-muted: #8b949e;
+  --code-key: #7ee787;
+  --code-str: #a5d6ff;
+  --code-num: #79c0ff;
+  --code-num-bg: rgba(121, 192, 255, 0.14);
+  --code-res: #d2a8ff;
+  --code-res-bg: rgba(210, 168, 255, 0.14);
+  --code-opt: #ffa657;
+  --code-opt-bg: rgba(255, 166, 87, 0.14);
+  --code-bool-t: #56d364;
+  --code-bool-t-bg: rgba(86, 211, 100, 0.14);
+  --code-bool-f: #ff7b72;
+  --code-bool-f-bg: rgba(255, 123, 114, 0.15);
+  --code-flash: rgba(227, 179, 65, 0.22);
 }
 
 /* Scientific interaction colours: strictly viewer, legend, and PLIP chips */
@@ -332,15 +332,13 @@ main:has(.d2m-landing-home) > .content-panel:first-child {
   border-bottom: 2px solid var(--ink);
 }
 
-/* Keep Starlight global button rules from painting grey fills onto transparent buttons */
-.d2m-playground-shell button:not([class*='bg-']):not([style*='background']),
-.d2m-home-shell button:not([class*='bg-']):not([style*='background']) {
-  background-color: transparent;
-}
-
-.d2m-playground-shell button,
-.d2m-home-shell button {
-  cursor: pointer;
+/* Keep default browser/Starlight button fills off unstyled controls without overriding .d2m-btn-* or utilities */
+@layer base {
+  .d2m-playground-shell button,
+  .d2m-home-shell button {
+    background-color: transparent;
+    cursor: pointer;
+  }
 }
 
 .d2m-btn-primary {
@@ -373,6 +371,11 @@ main:has(.d2m-landing-home) > .content-panel:first-child {
 
 .d2m-btn-secondary:hover:not(:disabled) {
   background-color: var(--raised);
+}
+
+.d2m-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .d2m-input {
