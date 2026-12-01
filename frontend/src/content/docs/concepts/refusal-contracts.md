@@ -1,94 +1,87 @@
 ---
 title: Refusal Contracts & SHA-256 Provenance
-description: Practical guide to Dock2MD's three contract surfaces, machine-readable DOCK2MD_OUTCOME markers, and creation-time provenance files.
+description: Practical guide to Dock2MD's three contract surfaces, machine-readable DOCK2MD_OUTCOME markers, resume integrity, and creation-time provenance files.
 ---
 
-In Dock2MD, an anticipated scientific, structural, or configuration defect is a **typed refusal**, not a crash and never a silent exit `0`. Every refusal tells you *what was expected*, *what was found*, *how to fix it*, and *which contract fired*.
+In Dock2MD, an anticipated configuration, chemistry, or structural defect is a **typed refusal**—never a silent exit `0` and never a raw crash. Every refusal states what was expected, what was found, and how to resolve it, while creation-time provenance files record the exact inputs and tools invoked.
 
-## 1. The Three Contract Surfaces
+## 1. Three Contract Surfaces
 
-| Surface | Commands | What It Refuses | Representative Exceptions |
+```text title="Where Dock2MD stops before bad state propagates"
+  YAML / CLI flags ──▶ [Surface 1 · Config]      unknown keys, placeholders, bad profiles
+         │
+         ▼
+  Pose + Reference ──▶ [Surface 2 · Chemistry]   stereo inversion, bad H, covalent contact
+         │
+         ▼
+  Receptor + MD    ──▶ [Surface 3 · Integrity]   chain gaps, steric clash, metals, PLIP pin
+```
+
+| Surface | Commands | Core Checks | Key Exceptions |
 |---|---|---|---|
-| **Surface 1 · Load-Time Config** | `validate-config`, `run`, `interactions --config`, `md run`, `md batch` | Unknown YAML keys, active `A:***` / `CHEMBL***` placeholders, mistyped receptor residues, engine/metric mismatches, missing docking box | `WorkflowConfigError`, `InteractionsConfigError`, `ExecutionProfileError` |
-| **Surface 2 · Realised Ligand Chemistry** | `reconstruct-ligand`, `build --mode md`, `batch --mode md`, `prepare-complex` | Bondless pose with no `-l`, multi-fragment/bondless reference SDF, atom/graph mismatch, `R/S` or `E/Z` inversion, planar/twisted ambiguity, misplaced explicit H | `ChiralInversionError`, `StereochemicalAmbiguityError`, `CoordinateTransferError`, `AtomMismatchError` |
-| **Surface 3 · Pre-MD Receptor & System Integrity** | `md prepare`, `md run`, `prepare-complex`, PLIP runs | Backbone chain gaps, unrecorded covalent contacts (`d < 1.15 × Σr_cov`), severe steric clashes (`d < 0.75 × Σr_vdW`), unsupported receptor residues (e.g. `MSE`), unmodeled metal sites, strippable heteroatoms (when `policy: refuse`), `plip != 3.0.0` | `PreparationError`, `StericClashError`, `UnsupportedResidueError`, `UnsupportedHeteroatomError`, `MetalCoordinationError`, `PLIPContractViolation` |
+| **1 · Load-Time Config** | `validate-config`, `run`, `dock`, `interactions --config`, `md run`, `md batch`, `chembl` | Unknown YAML keys, unedited placeholders, engine/metric mismatches, out-of-range MD settings, bad execution profiles | `WorkflowConfigError`, `AnalysisWorkflowConfigError`, `MDWorkflowConfigError`, `BatchConfigError`, `ChemblConfigError` |
+| **2 · Pose & Reference Chemistry** | `reconstruct-ligand`, `build --mode md`, `batch --mode md`, `prepare-complex`, `dock`/`run` | Bondless/multi-fragment reference, graph mismatch, `R/S` or `E/Z` inversion, planar/twisted ambiguity, misplaced H, unrecorded covalent contact (`< 1.15 × Σr_cov`), `--undefined-stereo refuse` | `ChiralInversionError`, `StereochemicalAmbiguityError`, `CoordinateTransferError`, `LigandAdmissibilityError`, `LigandPreparationError` |
+| **3 · Pre-MD Receptor & System Integrity** | `md prepare`, `md run`, `prepare-complex`, PLIP workflows | Backbone chain gaps (`> 0.2 nm`), severe steric clashes (`< 0.75 × Σr_vdW`), unmodeled or unsupported metals, unsupported receptor residues, strippable heteroatoms (`policy: refuse`), `plip != 3.0.0` | `PreparationError`, `StericClashError`, `MetalCoordinationError`, `UnsupportedMetalError`, `UnsupportedResidueError`, `UnsupportedHeteroatomError`, `PLIPContractViolation` |
 
----
+<details>
+<summary>Complete verified exception taxonomy across all three surfaces</summary>
+
+| Surface | Full Exception Set |
+|---|---|
+| **Surface 1 · Config** | `WorkflowConfigError`, `AnalysisWorkflowConfigError`, `InteractionsConfigError`, `MDWorkflowConfigError`, `BatchConfigError`, `ChemblConfigError`, `ExecutionProfileError`, `TemplatePlaceholderError`, `BuildConfigError` |
+| **Surface 2 · Chemistry** | `ChiralInversionError`, `StereochemicalAmbiguityError`, `CoordinateTransferError`, `MissingHeavyAtomError`, `AtomMismatchError`, `LigandDetectionError`, `LigandAdmissibilityError`, `LigandPreparationError` |
+| **Surface 3 · Integrity** | `PreparationError` (including backbone chain gaps `> 0.2 nm`), `StericClashError`, `MetalCoordinationError`, `UnsupportedMetalError`, `UnsupportedResidueError`, `UnsupportedHeteroatomError`, `ExecutionPolicyError`, `PLIPContractViolation` |
+
+</details>
 
 ## 2. Reading a Refusal & `DOCK2MD_OUTCOME:`
 
-Every anticipated CLI refusal writes a structured diagnostic block to stderr — with **no Python traceback** — followed by a single machine-readable `DOCK2MD_OUTCOME:` line:
+Every anticipated failure prints a clean diagnostic block to `stderr` (no traceback) ending with one machine-readable `DOCK2MD_OUTCOME:` marker:
 
 ```text title="Example stderr on stereochemical refusal (exit code 1)"
-ERROR: Dock2MD failed: The pose's coordinates invert 1 stereo element(s) the reference chemistry declares: C6. The result would declare one stereoisomer while its geometry is another.
-
-Expected:
-  pose geometry matching every declared stereocentre and E/Z bond
-Found:
-  1 inverted declared stereo element(s)
-Suggestion:
-  Check that the reference chemistry and the pose are the same stereoisomer. For a crystal structure, compare the deposited ligand's configuration with the CCD definition.
+ERROR: Dock2MD failed: The pose's coordinates invert 1 stereo element(s) the reference chemistry declares: C6.
+Expected:   pose geometry matching every declared stereocentre and E/Z bond
+Found:      1 inverted declared stereo element(s)
+Suggestion: Check that the reference chemistry and the pose are the same stereoisomer.
 DOCK2MD_OUTCOME: typed_error ChiralInversionError
 ```
 
-### All Five `DOCK2MD_OUTCOME:` Categories
+Successful runs (exit `0`) emit **no** `DOCK2MD_OUTCOME:` line. Every non-zero exit emits exactly one:
 
-A successful run (exit code `0`) prints **no** `DOCK2MD_OUTCOME:` line. Every non-zero exit prints exactly one:
+| `stderr` Marker | Exit Code | Meaning |
+|---|---|---|
+| `DOCK2MD_OUTCOME: typed_error <Class>` | `1` | Anticipated refusal, input fault, or external-tool failure (no traceback) |
+| `DOCK2MD_OUTCOME: unexpected_error <Class>` | `1` | Unanticipated internal bug (full Python traceback printed) |
+| `DOCK2MD_OUTCOME: reported_failure exit_code=<n>` | `<n>` | Command reported structured failures directly (e.g. `validate-config`, `doctor`, `batch` building 0) |
+| `DOCK2MD_OUTCOME: exit_requested exit_code=<n>` | `<n>` (usually `2`) | CLI argument or parser error |
+| `DOCK2MD_OUTCOME: interrupted` | `130` | Clean `SIGINT` / Ctrl-C interruption (`run` / `dock`) |
 
-| Stderr Line | Exit Code | Meaning | Action |
-|---|---|---|---|
-| `DOCK2MD_OUTCOME: typed_error <ExceptionClass>` | `1` | Anticipated refusal, input fault, or external-tool failure (no traceback) | Inspect `Expected:`/`Found:`/`Suggestion:` or `<ExceptionClass>` and fix the input |
-| `DOCK2MD_OUTCOME: unexpected_error <ExceptionClass>` | `1` | Unanticipated internal exception (full Python traceback printed) | Treat as a bug; report with command and traceback |
-| `DOCK2MD_OUTCOME: reported_failure exit_code=<n>` | `<n>` | Command reported structured failure itself (e.g. `validate-config`, `doctor`, `batch` building 0) | Read printed `Error:` / `[MISSING]` lines |
-| `DOCK2MD_OUTCOME: exit_requested exit_code=<n>` | `<n>` (usually `2`) | CLI usage / `argparse` argument error | Check flags with `dock2md <command> --help` |
-| `DOCK2MD_OUTCOME: interrupted` | `130` | Interrupted by `SIGINT` / Ctrl-C (`md run` checkpoints are resumable) | Resume with `--resume` where supported |
+In multi-compound runs (`batch`, `interactions`, `screen`, `run`), failing compounds are isolated per row in `interactions.summary.csv` and tallied in `run_manifest.json`; pass `--strict` on `run` or `dock` to exit `1` if any compound fails.
 
 :::caution[Invocation rule for scripts and AI agents]
-Always invoke `dock2md ...` or `python -m dock2md ...`. Never run `python -c "from dock2md.cli import main; main()"` — discarding `main()`'s integer return value turns exit `1` refusals into shell exit `0`.
+Always invoke `dock2md ...` or `python -m dock2md ...`. Never call `python -c "from dock2md.cli import main; main()"`—discarding `main()`'s integer return code turns exit `1` refusals into shell exit `0`.
 :::
 
-### Fault Isolation in Library Runs
+## 3. Creation-Time Provenance & Resume Contracts
 
-In multi-compound runs (`batch`, `interactions`, `screen`, `run`), one failing compound does **not** abort the library. Its `status`, `failure_stage`, `exception_type`, and `message` are recorded per row in `interactions.summary.csv`, and aggregate failure tallies are stored in `run_manifest.json`. Pass `--strict` on `run` or `dock` to exit `1` if any compound failed.
+Workflow commands emit checksummed provenance automatically rather than reconstructing it post hoc.
 
----
-
-## 3. Creation-Time Provenance Artifacts
-
-YAML-driven workflows (`run --config`, `md run`, and `interactions --config` when `output.run_manifest:` is set) automatically write three companion files alongside scientific outputs. Standalone CLI commands (`interactions`, `screen`, `fingerprint`) accept `--run-manifest PATH` to opt in.
-
-| Artifact | Audience | What It Contains |
+| Command | Artifact(s) Written | What Is Recorded |
 |---|---|---|
-| **`run_manifest.json`** | Machines, CI, audits | `schema_version`, `dock2md_version`, `command`, compound- vs. pose-unit `funnel` counts, stage details, SHA-256 input digests (`input_provenance`), and `provenance.dependency_versions` for **only** tools actually invoked in that run |
-| **`PROVENANCE.md`** | Researchers, reviewers | Human-readable view generated directly from `run_manifest.json`: Run, Environment, Command, Configuration, MD triage/parameters (if MD), Files generated, and Methods summary |
-| **`CITATION.txt`** | Manuscript prep | Plain list of invoked tools, detected versions, and official homepages/citation links (deliberately no bundled BibTeX so third-party citations never go stale) |
+| `run`, `dock`, `md run` *(opt-in `--run-manifest` on `interactions`, `screen`, `fingerprint`)* | `run_manifest.json`, `PROVENANCE.md`, `CITATION.txt` | Funnel counts, resolved config, `input_provenance.user_inputs` raw SHA-256 digests, and `provenance.dependency_versions` for **only** tools actually invoked; `PROVENANCE.md` and `CITATION.txt` are rendered directly from the manifest (plain tool/version/homepage links, no bundled BibTeX) |
+| `md prepare` | `prep/prepared.json` (`schema: "dd324-v2"`) | `dock2md_version`, `python_version`, `gmx_version`, structured `ligand_parameterization` versions (keeping `ACPYPE` and `AmberTools` distinct), `source_inputs`/`inputs`/`files` SHA-256 digests, and `command_line`; `md prepare` intentionally writes no `run_manifest.json` |
 
-```json title="run_manifest.json (key structure)"
-{
-  "schema_version": 1,
-  "dock2md_version": "0.5.1",
-  "command": "interactions",
-  "funnel": {
-    "discovered_compound_count": 3,
-    "discovered_pose_count": 9,
-    "reconstructed_pose_count": 9,
-    "plip_success_pose_count": 9
-  },
-  "provenance": {
-    "python_version": "3.12.x",
-    "dependency_versions": {
-      "rdkit": "2025.09.5",
-      "plip": "3.0.0",
-      "openbabel": "3.1.1"
-    },
-    "command_line": "dock2md interactions --config workflow_existing_docking.yaml"
-  }
-}
-```
+<details>
+<summary>Interruption, overwrite & checkpoint-resume guarantees</summary>
 
-Dock2MD also refuses to overwrite another run's `run_manifest.json` (checked via the manifest's `owner` field) unless `--overwrite-manifest` is explicitly passed.
+- **Truncated-tail checkpoint refusal:** Resume checks every checkpoint CSV and JSONL file before opening for append and refuses with `WriterError` if the last byte is not `\n` or the final row is malformed—never silently repairing user output files in place.
+- **Cross-mode resume refusal:** `dock` (status `docked`) and `run` (status `ok` / `zero_interactions`) refuse to resume each other's checkpoints (`WriterError`), preventing mixed docked-only and analysed rows under one manifest.
+- **Clean `--overwrite` reset & manifest ownership:** A fresh `--overwrite` run removes the replaced run's `run_manifest.json`, `PROVENANCE.md`, `CITATION.txt`, `final_ranking.csv`, and `ranking_state.jsonl` before writing new state so a subsequent interruption remains cleanly resumable. A foreign manifest (different `owner`) is never overwritten unless `--overwrite-manifest` is explicitly passed.
+- **`SIGINT` behavior (`run`/`dock` vs. `md run`):** On Ctrl-C, `run` and `dock` exit `130` (`DOCK2MD_OUTCOME: interrupted`) leaving a resumable checkpoint; `md run` forwards the signal to `mdrun`, records the interrupted stage, and raises `SimulationInterrupted` (`DOCK2MD_OUTCOME: typed_error SimulationInterrupted`, exit `1`) so `md run --resume` continues from the GROMACS checkpoint (`-cpi`).
+
+</details>
 
 ## Next Steps
 
-- Check whether your target system is inside Dock2MD's supported boundary in [Scope & Honest Limits](/concepts/scope-and-limits/).
-- Automate refusal parsing in pipelines or LLM agents with [Using Dock2MD With AI Coding Agents](/tutorials/ai-agents-and-automation/).
+- Check whether your target and OS sit inside Dock2MD's verified envelope in [Scope & Honest Limits](/concepts/scope-and-limits/).
+- Automate refusal handling in pipelines and coding agents in [Using Dock2MD With AI Coding Agents](/tutorials/ai-agents-and-automation/).

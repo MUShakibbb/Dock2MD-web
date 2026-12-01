@@ -1,15 +1,13 @@
 ---
 title: Using Dock2MD Safely With AI Coding Agents
-description: Engineering cookbook for LLM coding agents and CI pipelines invoking dock2md via exit codes, validate-config preflight, DOCK2MD_OUTCOME parsing, and run_manifest.json.
+description: Engineering cookbook for LLM coding agents and CI pipelines invoking dock2md via exit codes, validate-config, --execution-dry-run, DOCK2MD_OUTCOME parsing, and SHA-256 manifests.
 ---
 
-When an autonomous coding agent (Claude Code, Gemini, Codex) or CI runner orchestrates raw chemistry tools (`obabel`, `gmx pdb2gmx`, custom RDKit glue), broken receptors and flipped stereoisomers routinely exit with code `0`. Dock2MD exposes deterministic CLI contracts so agents can detect refusals mechanically without fragile free-text heuristics.
+**Goal:** `agent / CI runner → validate-config → dock2md CLI → exit code + DOCK2MD_OUTCOME + SHA-256 manifests`
 
-## Machine-Readable Agent Endpoints
+Raw chemistry tools (`obabel`, `gmx pdb2gmx`, custom RDKit glue) routinely exit `0` on broken receptors or flipped stereoisomers. Dock2MD exposes deterministic CLI exit codes, outcome markers, and JSON provenance so autonomous agents and CI jobs catch refusals mechanically.
 
-Point your agent's context loader at:
-- **Concise map:** [`/llms.txt`](/llms.txt)
-- **Full single-file CLI & contract reference:** [`/llms-full.txt`](/llms-full.txt)
+**Machine-readable endpoints:** [`/llms.txt`](/llms.txt) (concise map) · [`/llms-full.txt`](/llms-full.txt) (full CLI & contract reference)
 
 ---
 
@@ -20,23 +18,27 @@ Point your agent's context loader at:
 dock2md reconstruct-ligand -d pose.pdbqt -l ref.sdf -o out.sdf
 python -m dock2md build -r receptor.pdb -d pose.pdbqt -l ref.sdf --mode md -o out/
 
-# BROKEN — discards main()'s integer return value, turning exit 1 refusals into exit 0!
+# BROKEN — discards main()'s return value, turning exit 1 refusals into exit 0
 python -c "from dock2md.cli import main; main()"
 ```
 
-## Rule 2: Gate Every YAML With `validate-config` First
+*(On Windows `win32`, `v0.5.1` reconfigures `stdout`/`stderr` with `errors="replace"` and passes explicit UTF-8 encoding to subprocesses so Unicode symbols such as `Å` or em-dashes never crash legacy `cp1252`/`cp437` consoles.)*
 
-Before launching docking, PLIP, or MD compute, run load-time validation:
+## Rule 2: Preflight Configs & Preview Remote Dispatch First
 
-```bash title="Preflight any workflow, interactions, MD, or MD-batch YAML (<1 s)"
+Validate every YAML in `<1 s`, and preview SSH/Slurm scripts offline before spending compute or queue slots:
+
+```bash title="Preflight config and dry-run remote execution plan"
 dock2md validate-config --kind auto workflow.yaml
+dock2md run --config workflow.yaml --execution hpc.yaml --execution-dry-run
+dock2md md run md_standard.yaml --execution hpc.yaml --execution-dry-run
 ```
 
-On failure (exit `1`), read the `Error:` lines, fix the YAML, and re-run `validate-config` until it prints `OK: ...` with exit `0`.
+`--execution-dry-run` prints the resolved workspace, transfer filters, exact command, and generated SSH/Slurm script without connecting to any host.
 
-## Rule 3: Parse All 5 `DOCK2MD_OUTCOME:` Categories in Python
+## Rule 3: Parse All 5 `DOCK2MD_OUTCOME:` Categories
 
-Never regex-guess over arbitrary tool prose. Every non-zero `dock2md` exit prints one `DOCK2MD_OUTCOME:` marker to stderr (`0` prints none):
+Every non-zero exit prints one `DOCK2MD_OUTCOME:` marker to `stderr` (`0` prints none):
 
 ```python title="Minimal agent/CI subprocess wrapper"
 import re, subprocess, sys
@@ -44,47 +46,36 @@ import re, subprocess, sys
 OUTCOME_RE = re.compile(r"^DOCK2MD_OUTCOME:\s*(\S+)(?:\s+(.*))?$")
 
 def run_dock2md(args: list[str]) -> dict:
-    proc = subprocess.run(
-        [sys.executable, "-m", "dock2md", *args],
-        capture_output=True, text=True,
-    )
+    proc = subprocess.run([sys.executable, "-m", "dock2md", *args], capture_output=True, text=True)
     outcome, detail = ("ok", "") if proc.returncode == 0 else ("unknown", "")
     for line in proc.stderr.splitlines():
         if m := OUTCOME_RE.match(line.strip()):
             outcome, detail = m.group(1), (m.group(2) or "").strip()
             break
-    return {
-        "ok": proc.returncode == 0,
-        "returncode": proc.returncode,
-        "outcome": outcome,      # typed_error | unexpected_error | reported_failure | exit_requested | interrupted
-        "detail": detail,        # e.g. "ChiralInversionError" or "exit_code=2"
-        "stdout": proc.stdout,
-        "stderr": proc.stderr,
-    }
+    return {"ok": proc.returncode == 0, "returncode": proc.returncode, "outcome": outcome, "detail": detail}
 ```
 
-### How an Agent Should Branch on `outcome`
-
-| `outcome` | Exit Code | Agent Action |
+| `outcome` | Exit | Agent Action |
 |---|---|---|
-| `ok` | `0` | Proceed; verify counts from `run_manifest.json` / output CSVs |
-| `typed_error` | `1` | **Stop and report or fix input** using `Expected:` / `Found:` / `Suggestion:` and `detail` (`ChiralInversionError`, `StericClashError`, etc.). **Never** route around a refusal with `--no-validate` or `obabel` fallback |
-| `reported_failure` | `1` | Command reported structured failure (`validate-config`, `doctor`, `batch` building 0); inspect `Error:` / `[MISSING]` lines |
+| `ok` | `0` | Proceed; verify counts from JSON/CSV artifacts |
+| `typed_error` | `1` | Stop and fix input using `Expected:` / `Found:` / `Suggestion:` and `detail`. **Never** bypass with `--no-validate` or `obabel` |
+| `reported_failure` | `1` | Structured command failure (`validate-config`, `doctor`, `batch` building 0); inspect `Error:` / `[MISSING]` |
 | `exit_requested` | `2` | Fix CLI flag syntax against `dock2md <cmd> --help` |
-| `unexpected_error` | `1` | Genuine unhandled bug (traceback printed); abort and surface stderr to human |
+| `unexpected_error` | `1` | Unhandled bug (traceback printed); abort and surface `stderr` |
 | `interrupted` | `130` | Interrupted via `SIGINT`; resume with `--resume` where supported |
 
-## Rule 4: Verify Counts From `run_manifest.json` & Use `--strict`
+## Rule 4: Harden Automated Runs & Audit Machine Artifacts
 
-Do not trust terminal scrollback for completion counts:
-- Read `run_manifest.json` (`funnel.*_compound_count`, `funnel.*_pose_count`, `provenance.dependency_versions`) and `interactions.summary.csv` (`status`, `failure_stage`, `exception_type`) for ground truth.
-- On `dock2md run` and `dock2md dock`, pass `--strict` in CI/agent jobs so any single failed compound exits `1` instead of logging a warning and returning `0`.
+- **Refuse ambiguous 2D/SMILES stereo:** pass `--undefined-stereo refuse` on `dock2md run` / `dock2md dock` (or `ligand_preparation.undefined_stereo: refuse` in workflow / `chembl.yaml`) to reject unspecified stereocentres or `E/Z` bonds before 3D embedding.
+- **Fail fast on batch errors:** pass `--strict` on `dock2md run` / `dock2md dock` so any single failed compound returns exit `1`.
+- **Verify counts from disk, never scrollback:** read `run_manifest.json` (`funnel.*`, `provenance.dependency_versions`) and `interactions.summary.csv` (`status`, `failure_stage`, `exception_type`).
+- **Audit MD prep before simulation:** inspect `prep/prepared.json` (schema `dd324-v2`) written by `dock2md md prepare` to machine-check `source_inputs` SHA-256 digests, generated `.top`/`.gro` hashes, `dock2md_version`, `gmx_version`, and `command_line`.
 
-:::note[Measured Cross-Model Agent Result]
-In Dock2MD's `v0.5.0` 36-block, 6-trap crossover (Claude Sonnet 5.5 and Gemini 4 Carbon), giving agents the `dock2md` CLI with a generic prompt matched an oracle explicit-rules prompt on trap refusals (`72/72`) and structured provenance (`8/8`). Full details live in [Benchmarks & Citation](/reference/benchmarks/).
+:::note[Measured Three-Arm Agent Crossover]
+In Dock2MD's `v0.5.0` 36-block, 6-trap three-arm crossover (Claude Sonnet 5.5 and Gemini 4 Carbon; see `docs/PAPER_REPRODUCIBILITY.md`), **`Arm B`** (generic prompt + `dock2md` CLI) matched **`Arm A+`** (explicit-rules prompt + raw tools) on trap refusals (`72/72`) and structured provenance (`8/8`) without pre-enumerated rules or bespoke helper scripts, while **`Arm A`** (generic prompt + raw tools) accumulated silent edits or stalled interactively. Results measure within-harness repeatability rather than cross-vendor generalization; see [Benchmarks & Citation](/reference/benchmarks/).
 :::
 
 ## Next Steps
 
 - Review all three contract surfaces in [Refusal Contracts & Provenance](/concepts/refusal-contracts/).
-- Look up every CLI subcommand in [CLI Commands Reference](/reference/cli-commands/).
+- Look up every subcommand in [CLI Commands Reference](/reference/cli-commands/).

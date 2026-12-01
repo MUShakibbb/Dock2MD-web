@@ -1,21 +1,21 @@
 ---
 title: Existing-Docking Analysis & PLIP Ranking
-description: How-to guide for profiling pre-existing docking outputs with pinned PLIP 3.0.0, active-site constraints, geometry grading, and cheap re-ranking.
+description: Profile pre-existing docking poses, complexes, or interaction CSVs with pinned PLIP 3.0.0, active-site constraints, geometry grading, and cheap re-ranking.
 ---
 
-Use **`dock2md interactions --config workflow_existing_docking.yaml`** when you already have docking poses (or complexes, or a prior `interactions.csv`) on disk. It never launches a docking engine — it validates your config, reconstructs poses transiently with reference chemistry, runs pinned **PLIP 3.0.0**, and ranks compounds transparently.
+Use **`dock2md interactions --config workflow_existing_docking.yaml`** to analyze docking outputs you already have on disk — it never runs a docking engine, keeps complexes transient by default, runs pinned **PLIP 3.0.0**, and ranks compounds transparently.
 
-:::tip[Configure and run live in your browser (up to 150 poses)]
-The **[Existing-Docking & Live PLIP Workbench](/playground/existing-docking/)** provides a GUI Configurator synced with an interactive YAML editor, multi-file or `.zip` batch uploads (up to 150 poses run asynchronously), all 4 ranking strategies, geometry grading, curated `profile_csv`, AND/OR active-site constraints, 3Dmol.js contact inspection, and `.zip` export.
+:::tip[Run live in your browser (all 3 input modes, up to 150 poses)]
+Try the **[Existing-Docking & Live PLIP Workbench](/playground/existing-docking/)** for a GUI Configurator synced with YAML, batch `.zip` uploads, all 4 ranking strategies, geometry grading, curated `profile_csv`, 3Dmol.js contact inspection, and publication 3D interaction export.
 :::
 
-## Prerequisites & Inputs (Pick Exactly One Input Mode)
+## Input Modes (Enable Exactly One)
 
-| Input Mode in YAML | Required Inputs | Skips | Notes |
-|---|---|---|---|
-| **`docking:`** | `receptor`, `path` (file or dir), optional `ligand_dir`, `engine` | Docking | Reconstructs in memory + runs PLIP 3.0.0 + ranks |
-| **`complexes:`** | `path` (dir of pre-built complex PDBs) | Docking + reconstruction | Runs PLIP 3.0.0 directly; cannot be combined with `ranking:` (no docking scores) |
-| **`interactions_csv:`** | `path` to prior `interactions.csv` (+ companion `.summary.csv`) | Docking + reconstruction + PLIP | Re-tests weights and constraints in `<1 s`; add top-level `receptor:` if residue rules are enabled |
+| YAML Block | Inputs Required | What Runs |
+|---|---|---|
+| **`docking:`** | `receptor`, `path` *(file or dir)*, optional `ligand`/`ligand_dir`, `engine`, `pose` | Transient MD reconstruction → PLIP 3.0.0 → optional `selection:` / constraints / `ranking:` |
+| **`complexes:`** | `path` *(dir of complex PDBs)*, optional `ligand_resname` | PLIP 3.0.0 directly (scoreless — refuses `ranking:`) |
+| **`interactions_csv:`** | `path` *(prior `interactions.csv` + `.summary.csv`)* | Sub-second re-ranking & active-site eligibility filtering (no PLIP); add top-level `receptor:` for residue rules |
 
 ---
 
@@ -32,7 +32,7 @@ engine: vina               # vina | smina | gnina | autodock4 | rdock | glide | 
 pose: 1-3
 
 complex_generation:
-  include_hetatm: false    # set true to detect water_bridge / metal_complex
+  include_hetatm: false    # true required for water_bridge / metal_complex
   validate: true
 
 selection:                 # optional pre-PLIP cut (enable at most one rule)
@@ -40,7 +40,7 @@ selection:                 # optional pre-PLIP cut (enable at most one rule)
   top_n: { enabled: true, value: 50 }
   unit: compound           # compound | pose
 
-complex_requirements:      # optional AND/OR active-site gate (mutually exclusive with binding_requirements)
+complex_requirements:      # AND/OR gate (mutually exclusive with binding_requirements)
   enabled: true
   mandatory:
     all_of:
@@ -56,19 +56,14 @@ ranking:
   strategy: weighted_rank_sum   # single | lexicographic | rank_sum | weighted_rank_sum
   primary_metric: docking_score
   metrics:
-    docking_score:
-      weight: 0.50
+    docking_score: { weight: 0.50 }
     important_residue_coverage:
       enabled: true
       weight: 0.30
       residues:
-        - residue: A:PHE295
-          interaction: hydrogen_bond
-          weight: 2.0
-        - residue: A:TRP86
-          interaction: pi_stacking
-      geometry:
-        enabled: true           # grade contact quality in [0, 1] by distance
+        - { residue: A:PHE295, interaction: hydrogen_bond, weight: 2.0 }
+        - { residue: A:TRP86, interaction: pi_stacking }
+      geometry: { enabled: true }
     interaction_similarity:
       enabled: false
       weight: 0.20
@@ -78,46 +73,43 @@ ranking:
 output:
   interactions_csv: output/interactions.csv
   final_ranking_csv: output/final_ranking.csv
-  keep_complexes: output/complexes      # optional: omit/null to keep transient
+  keep_complexes: null          # directory path or null/false (refuses `true`)
   run_manifest: output/run_manifest.json
 ```
 
-```bash title="1. Preflight-validate (<1 s) and 2. run PLIP + ranking"
+```bash title="Preflight-validate (<1 s) and run PLIP + ranking"
 dock2md validate-config --kind interactions workflow_existing_docking.yaml
 dock2md interactions --config workflow_existing_docking.yaml
 ```
 
----
-
-## Outputs
-
-```text title="Output directory"
+```text title="Outputs written"
 output/
-├── interactions.csv              # 1 row per PLIP contact (residue, type, atom IDs, distance, angle)
-├── interactions.summary.csv      # 1 row per compound/pose (status, score, contact count, failure stage)
-├── interactions.coordinates.csv  # 3D coordinates per contact (for viewers & pharmacophore export)
-├── final_ranking.csv             # 1 row per compound (rank, per-metric scores, eligibility status)
-├── run_manifest.json             # funnel counts, effective weights, dependency versions
-├── PROVENANCE.md                 # Methods summary (written alongside run_manifest.json)
-└── CITATION.txt                  # invoked tools + versions + homepages
+├── interactions.csv              # 1 row per contact (residue, type, atoms, distance, angle)
+├── interactions.summary.csv      # 1 row per compound/pose (status, score, contact count)
+├── interactions.coordinates.csv  # 3D contact coordinates (viewers & pharmacophore export)
+├── final_ranking.csv             # 1 row per compound (rank, per-metric scores, eligibility)
+└── run_manifest.json             # + PROVENANCE.md and CITATION.txt alongside
 ```
 
-## Cheap Re-Ranking, Curated Profiles & Fingerprints (No Re-Running PLIP)
+---
 
-```bash title="Re-rank an existing interactions.csv with new weights/constraints"
+## Re-Ranking, Curated Profiles & Fingerprints (No PLIP Re-Run)
+
+```bash title="Re-rank an existing interactions.csv (with optional pose-level ranking CSV)"
 dock2md rank \
   --interactions output/interactions.csv \
   --config new_weights.yaml \
   --receptor receptor.pdb \
   -o output/reranked.csv \
+  --pose-level-ranking-csv output/pose_ranking.csv \
   --overwrite
 ```
 
-```bash title="Generate a curated interaction_profile.csv starter from a co-crystal PDB"
+```bash title="Starter curated interaction_profile.csv from a co-crystal PDB"
 dock2md profile-template -c reference_complex.pdb -o reference/interaction_profile.csv
 ```
 
-```bash title="Build sparse + dense binary interaction fingerprints (no PLIP re-run)"
+```bash title="Sparse + dense binary interaction fingerprints"
 dock2md fingerprint \
   -i output/interactions.csv \
   -s output/interactions.summary.csv \
@@ -125,30 +117,54 @@ dock2md fingerprint \
   --matrix output/feature_matrix.csv
 ```
 
-## Common Tuning Knobs
+:::note[No enrichment superiority claim]
+Dock2MD's multi-metric ranking makes pose selection transparent, auditable, and reproducible — it makes no claim of universal virtual-screening enrichment superiority over standalone docking scores (see [Benchmarks & Citation](/reference/benchmarks/)).
+:::
+
+## Tuning Knobs
 
 | YAML Key | Choices / Default | Effect |
 |---|---|---|
-| `selection.*` | `score_threshold` / `top_percent` / `top_n` (`unit: compound\|pose`) | Population-aware pre-filter applied before expensive PLIP runs |
-| `binding_requirements` | `mode: filter` or `penalize` | Flat must-contact residue list (`penalize` keeps failing poses and scores via `essential_residue_satisfaction`) |
-| `complex_requirements` | Nested `all_of` / `any_of` | Boolean active-site contact gate (mutually exclusive with `binding_requirements`) |
-| `ranking.strategy` | `single`, `lexicographic`, `rank_sum`, `weighted_rank_sum` | `single` requires 1 enabled metric; the other 3 require `>=2` |
-| `ranking.metrics` | `docking_score`, `docking_score_per_heavy_atom`, `hydrogen_bonds`, `important_residue_coverage`, `binding_site_coverage`, `interaction_similarity`, plus GNINA `cnn_score` / `cnn_affinity` / `minimized_affinity` | Weights are relative and renormalize over enabled metrics |
-| `*.geometry.enabled` | `false` | Grades contacts in `[0, 1]` by ideal distance ranges (or reference-anchored distances on `interaction_similarity`) |
+| `identifier` | `fetch_pubchem: false`, `source: auto\|pubchem` | Resolve PubChem CIDs (`CID_1234` markers, or bare numeric IDs when `source: pubchem`) if no local reference matches |
+| `scores_input` | `null` | Precomputed score-manifest CSV (`identifier, docking_file, pose, score_value`) — skips pose score scanning |
+| `selection.*` | `score_threshold` / `top_percent` / `top_n` (`unit: compound\|pose`) | Population-aware pre-filter before PLIP (`docking:` mode) |
+| `binding_requirements` vs `complex_requirements` | `mode: filter\|penalize` vs nested `all_of`/`any_of` | Flat list vs Boolean active-site gate (enable at most one) |
+| `ranking.strategy` | `single`, `lexicographic`, `rank_sum`, `weighted_rank_sum` | `single` needs 1 enabled metric; others need `>=2`; weights renormalize automatically |
+| `*.geometry.enabled` | `false` | Grades contacts in `[0, 1]` by ideal or reference-anchored distance |
 
----
+<details>
+<summary>Advanced options: screen, fingerprint flags &amp; curated profile_csv wildcards</summary>
 
-## What Refuses Loudly & How to Fix It
+```bash title="One-command reference-retention screening (interactions + fingerprints + retention)"
+dock2md screen \
+  -r receptor.pdb -d docking/ --ligand-dir ligands/ \
+  --reference-id REF_CMPD --reference-pose 1 \
+  -o screen_out/
+```
+
+| `fingerprint` Flag | Effect |
+|---|---|
+| `--comparison FILE` / `--pairwise FILE` | Jaccard similarity vs. `--reference-id`/`--reference-pose`, or all-vs-all `O(n²)` matrix |
+| `--screening FILE` / `--retention-detail FILE` | Compact scalar retention vs. full shared/lost/gained feature lists against a reference |
+| `--feature-schema-output` / `--feature-schema-input` | Freeze and reuse a fixed feature column vocabulary across datasets (requires `--matrix`) |
+| `--summary-bundle DIR` | Descriptive prevalence tables (`fingerprint_summary.csv`, `feature_prevalence.csv`, `residue_prevalence.csv`, `interaction_type_prevalence.csv`) |
+| `--interaction-types` / `--residues` / `--require-features` | Restrict feature universe (or exclude via `--exclude-*`) and flag required canonical features (`A:PHE295:hydrogen_bond`) |
+
+- **Curated `profile_csv` wildcards & bands:** Leave `chain` blank or `_` to match any chain; optional `distance` (e.g. `<=3.2`, `2.7-3.1`) and `angle` (e.g. `>=140`) acceptance bands are validated against PLIP's detection limits at load time.
+
+</details>
+
+## What Refuses Loudly
 
 | Refusal / Error | Cause | Fix |
 |---|---|---|
-| Active `A:***` placeholder or mistyped residue (`A:ALA295` vs `A:PHE295`) | Load-time receptor residue validation failed | Replace placeholders or check chain/resname/resnum against `receptor.pdb` |
-| Both `binding_requirements` and `complex_requirements` enabled | Mutually exclusive constraint blocks | Keep at most one `enabled: true` |
-| `InteractionsConfigError` on `--mode auto\|visualization` | Authoritative PLIP analysis accepts only `--mode md` | Use reference chemistry (`ligand_dir:`); visualization mode diverges on H-bond assignments |
-| `PLIPContractViolation` | Installed PLIP version is not `3.0.0` | Reinstall `plip=3.0.0` from `conda-forge` (`environment.yml`) |
-| `rank` refuses `binding_requirements` without `--receptor` | Residue-name resolution requires the receptor file | Pass `--receptor receptor.pdb` (or set `receptor:` in the config YAML) |
+| Placeholder `A:***` or mistyped residue | Load-time receptor check failed | Replace placeholders; verify `CHAIN:RESNUM` in `receptor.pdb` |
+| `InteractionsConfigError` vs `AnalysisWorkflowConfigError` (`mode`) | CLI `--mode auto\|visualization` raises `InteractionsConfigError` (PLIP accepts only `--mode md`); `workflow_existing_docking.yaml` omits `mode:` and raises `AnalysisWorkflowConfigError` if supplied | Use `--mode md` with reference chemistry on CLI; remove any `mode:` key from YAML |
+| `AnalysisWorkflowConfigError` on `keep_complexes: true` | `workflow_existing_docking.yaml` accepts only a directory path, `null`, or `false` (unlike `workflow_standard.yaml`) | Set `keep_complexes: output/complexes` or `null` |
+| `complexes:` combined with `ranking:` | Pre-built complexes carry no docking scores | Disable `ranking:` or use `docking:` / `interactions_csv:` |
+| `PLIPContractViolation` / `rank` without `--receptor` | PLIP is not `3.0.0`, or residue rules lack a receptor | Reinstall `plip=3.0.0`; pass `--receptor receptor.pdb` |
 
 ## Next Steps
 
-- Walk through a full worked AChE ranking lab in [PLIP Active-Site Filtering & Ranking](/tutorials/plip-interaction-ranking/).
-- Need to acquire compounds, dock from scratch, or export ML feature matrices? Go to [Full Screening & ML Dataset Export](/workflows/full-screening/).
+- Walk through a worked AChE lab in [PLIP Active-Site Filtering & Ranking](/tutorials/plip-interaction-ranking/).
+- Run acquisition, docking, and ML export from scratch in [Full Screening & ML Dataset Export](/workflows/full-screening/).

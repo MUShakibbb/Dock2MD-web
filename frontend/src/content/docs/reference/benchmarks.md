@@ -1,9 +1,9 @@
 ---
 title: Benchmarks, Archives & Citation
-description: Authoritative index of verified v0.5.0 validation benchmarks, permanent Zenodo archives, and how to cite Dock2MD.
+description: Authoritative index of verified v0.5.0 validation benchmarks, v0.5.1 cross-platform CI verification, permanent Zenodo archives, and citation metadata.
 ---
 
-This page is the single authoritative home for Dock2MD's measured validation numbers. Every study below was executed through the real `dock2md` CLI on the archived **`v0.5.0`** manuscript baseline (`7,883` passing non-slow unit/contract tests, `0` failed, `27` skipped).
+This page is the authoritative index of Dock2MD's measured validation evidence. Every scientific study below ran through the real `dock2md` CLI on the archived **`v0.5.0`** manuscript baseline (`7,883` passing non-slow tests, `0` failed, `27` skipped).
 
 ## Verified Validation Benchmarks (`v0.5.0`)
 
@@ -21,12 +21,24 @@ This page is the single authoritative home for Dock2MD's measured validation num
 
 ---
 
+## `v0.5.1` Cross-Platform Verification (`DD-509`, `EV-BENCH-319`)
+
+Patch release **`v0.5.1`** introduces **zero scientific, algorithmic, MD Protocol v1, execution/resume, or benchmark changes relative to `v0.5.0`**. It adds experimental Apple Silicon macOS and native Windows CLI portability verified on GitHub-hosted 3-OS CI (`commit 785eb0c4`, PR `#1`):
+
+| Platform (GitHub Actions Runner) | Environment & Tools | Verified CI Result (`0` failed) |
+|---|---|---|
+| **Linux** (`ubuntu-24.04`, run `46303630609`) | `environment.yml`, Python `3.12.15` | Fast suite: **`7,860 passed, 68 skipped`** |
+| **macOS Apple Silicon** (`macos-15`, `arm64`, run `46303630646`) | `environment.yml`, separate `vina=1.2.5`, `smina=2020.12.10`, `gromacs=2026.3`, OpenMM `8.5.2` (`spawn`) | Fast suite: **`7,863 passed, 65 skipped`**; real Vina/Smina docking (`14 passed`); real ACPYPE/GROMACS-prep/OpenMM (`19 passed`); end-to-end CPU GROMACS apo + GAFF2 complex MD (`exit 0`) |
+| **Native Windows** (`windows-latest`, `win-64`, run `46303630723`) | `environment-windows.yml`, `vina_1.2.5_win.exe`, `smina=2020.12.10`, OpenMM `8.5.2` (PowerShell + `cmd.exe`) | Fast suite: **`7,815 passed, 111 skipped`**; real Vina/Smina docking (`14 passed`); real OpenMM apo MD + resume (`3 passed`); `doctor --profile docking` green |
+
+---
+
 ## Permanent Open Archives
 
 | Resource | Persistent Link / DOI | Scope |
 |---|---|---|
-| **Source Code (Latest `v0.5.1`)** | [github.com/MUShakibbb/Dock2MD](https://github.com/MUShakibbb/Dock2MD) | Active MIT repository + 3-OS CI |
-| **Zenodo Code Archive (`v0.5.0` Baseline)** | [`10.5281/zenodo.24650808`](https://doi.org/10.5281/zenodo.24650808) *(Concept DOI: `10.5281/zenodo.24650807`)* | Exact source snapshot matching the table above |
+| **Source Code (Latest `v0.5.1`)** | [github.com/MUShakibbb/Dock2MD](https://github.com/MUShakibbb/Dock2MD) | Active MIT repository + 3-OS GitHub-hosted CI |
+| **Zenodo Code Archive (`v0.5.0` Baseline)** | [`10.5281/zenodo.24650808`](https://doi.org/10.5281/zenodo.24650808) *(Concept DOI: `10.5281/zenodo.24650807`)* | Exact source snapshot matching the `v0.5.0` benchmark table above |
 | **Zenodo Benchmark Archive** | [`10.5281/zenodo.24582762`](https://doi.org/10.5281/zenodo.24582762) | Benchmark scripts, inputs, and result tables |
 | **Zenodo UOX Raw Trajectories** | [`10.5281/zenodo.24614485`](https://doi.org/10.5281/zenodo.24614485) | `4 × 100 ns` urate oxidase (`4N3M`) trajectories |
 
@@ -34,7 +46,7 @@ This page is the single authoritative home for Dock2MD's measured validation num
 
 ## How to Cite Dock2MD
 
-Cite Dock2MD using [`CITATION.cff`](https://github.com/MUShakibbb/Dock2MD/blob/main/CITATION.cff) or the BibTeX entry below (author ORCID: [`0009-0007-6921-2211`](https://orcid.org/0009-0007-6921-2211)). Every workflow run also writes a `CITATION.txt` listing the external tools (`RDKit`, `PLIP`, `Open Babel`, docking engines, `ACPYPE`, `GROMACS`/`OpenMM`) actually invoked — cite those tools as well.
+Use [`CITATION.cff`](https://github.com/MUShakibbb/Dock2MD/blob/main/CITATION.cff) (tracks latest release **`0.5.1`**, `2026-11-30`; author ORCID [`0009-0007-6921-2211`](https://orcid.org/0009-0007-6921-2211)) or cite the frozen **`v0.5.0`** manuscript Zenodo archive below. Every run also writes a `CITATION.txt` listing the external tools actually invoked — cite those tools as well.
 
 ```bibtex
 @software{shakib_dock2md_2026,
@@ -50,5 +62,5 @@ Cite Dock2MD using [`CITATION.cff`](https://github.com/MUShakibbb/Dock2MD/blob/m
 
 ## Next Steps
 
-- Install Dock2MD cleanly via Conda in [Installation](/getting-started/installation/).
+- Install Dock2MD via Conda in [Installation](/getting-started/installation/).
 - Compare Dock2MD's boundary coverage against peer tools in [Tool Comparison & FAQ](/reference/comparison-and-faq/).

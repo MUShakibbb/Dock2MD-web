@@ -1,23 +1,25 @@
 ---
 title: Ligand Reconstruction
-description: How-to guide for restoring bond orders, formal charges, and verified explicit hydrogens onto docked or crystal poses with reconstruct-ligand and prepare-complex.
+description: Restore bond orders, formal charges, and verified explicit hydrogens onto docked or crystal poses with reconstruct-ligand and prepare-complex.
 ---
 
-Use **`dock2md reconstruct-ligand`** when you need the reconstructed **ligand alone** (for ACPYPE, CGenFF, CHARMM-GUI, or OpenFF), or **`dock2md prepare-complex`** when you already have a bound complex PDB and want both the prepared complex and its matching ligand.
+Use **`dock2md reconstruct-ligand`** to export a standalone, MD-ready explicit-H ligand for **ACPYPE / AmberTools (GAFF2)**, **CGenFF**, **CHARMM-GUI Ligand Reader**, **OpenFF**, **GROMACS**, or **OpenMM** — or **`dock2md prepare-complex`** to write the prepared complex PDB and matching ligand together.
 
-## Prerequisites & Inputs
+→ Try it live in 3D in the **[Ligand Reconstruction Playground](/playground/reconstruct/)** or run **Stage 4b (`reconstruct-ligand`)** in [Google Colab](https://colab.research.google.com/github/MUShakibbb/Dock2MD/blob/main/colab/dock2md.ipynb).
 
-| Input | Flag | Accepted Formats & Notes |
+## Inputs & Outputs
+
+| Role | Flag | Accepted Formats & Notes |
 |---|---|---|
-| **Pose source** (pick one) | `-d` / `--pose-file` **or** `-c` / `--complex` | `-d`: `.pdbqt`, `.sdf`/`.sd`, `.mol`, `.mol2`, `.pdb`, `.dlg` (no receptor needed). `-c`: bound protein–ligand `.pdb` |
-| **Reference ligand** (chemistry authority) | `-l` / `--reference-ligand` | `.sdf`, `.mol`, `.mol2`, or Meeko `.pdbqt` carrying `REMARK SMILES` — supplies exact bond orders, formal charge, protonation, and stereocentres |
-| **Output path** | `-o` / `--output` | `.sdf` (recommended — preserves bond orders and formal charges), `.mol`, or `.pdb` (inspection only) |
+| **Pose source** *(pick one)* | `-d` / `--pose-file` **or** `-c` / `--complex` | `-d`: `.pdbqt`, `.sdf`/`.sd`, `.mol`, `.mol2`, `.pdb`, `.dlg` (no receptor needed). `-c`: bound protein–ligand `.pdb` |
+| **Reference chemistry** | `-l` / `--reference-ligand` | `.sdf`, `.mol`, `.mol2` (including Tripos `@<TRIPOS>UNITY_ATOM_ATTR` formal charges & SYBYL `O.co2` resonance), or Meeko `.pdbqt` with `REMARK SMILES` |
+| **Output file** | `-o` / `--output` | `.sdf` *(recommended — keeps bond orders & formal charges)*, `.mol`, or `.pdb` *(inspection only)* |
 
 ---
 
-## Recipe 1: Reconstruct a Ligand Directly From a Docked Pose
+## Recipe 1: Reconstruct From a Docked Pose File
 
-```bash title="Extract and chemically restore pose 2 from a multi-pose Vina PDBQT"
+```bash title="Restore pose 2 from a multi-pose Vina PDBQT"
 dock2md reconstruct-ligand \
   -d poses/donepezil.pdbqt \
   -l references/donepezil_ref.sdf \
@@ -32,16 +34,16 @@ Reconstructed ligand written to: donepezil_pose2.sdf
   net formal charge: +0
 ```
 
-## Recipe 2: Reconstruct From a Bound Complex PDB (Ligand Only or Full Complex)
+## Recipe 2: Reconstruct From a Bound Complex PDB
 
-```bash title="Option A — write reconstructed ligand alone from a co-crystal or docked complex"
+```bash title="Option A — standalone ligand for external parameterization"
 dock2md reconstruct-ligand \
   -c 4EY7_complex.pdb \
   -l references/donepezil_ref.sdf \
   -o donepezil_reconstructed.sdf
 ```
 
-```bash title="Option B — write prepared complex PDB AND matching ligand SDF together"
+```bash title="Option B — prepared complex PDB + identical ligand SDF"
 dock2md prepare-complex \
   -c 4EY7_complex.pdb \
   -l references/donepezil_ref.sdf \
@@ -49,44 +51,33 @@ dock2md prepare-complex \
   --write-ligand donepezil_for_param.sdf
 ```
 
-:::note[Overwrite behavior differs]
-`prepare-complex` always overwrites `-o` if the file exists (there is no `--overwrite` flag). Using `--write-ligand` guarantees that the ligand you parameterize externally is the exact molecule written into `4EY7_prepared.pdb`.
+:::note[Overwrite behavior]
+Both `reconstruct-ligand` and `prepare-complex` overwrite `-o` directly — neither accepts `--overwrite`. Passing `--write-ligand` guarantees that the SDF you parameterize matches the ligand written into the complex PDB.
 :::
 
 ---
 
-## Outputs
-
-```text title="Artifacts produced"
-donepezil_pose2.sdf       # explicit-H 3D SDF: pose heavy-atom XYZ + reference bonds/charge/stereo
-4EY7_prepared.pdb         # (prepare-complex) receptor + verified explicit-H ligand
-donepezil_for_param.sdf   # (--write-ligand) identical ligand ready for CGenFF / ACPYPE / OpenFF
-```
-
-## Common Tuning Knobs
+## Tuning Knobs
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--pose N` | `1` | 1-based pose index when reading a multi-pose file with `-d` (refused with `-c`) |
-| `--engine NAME` | `auto` | Force parser on `-d`: `auto`, `vina`, `smina`, `gnina`, `autodock4`, `rdock`, `gold`, `generic` (refused with `-c`) |
-| `--ligand-resname ID` | Auto-detect | Override auto-detected ligand in `-c`: bare resname (`E20`) or `CHAIN:RESNAME:RESNUM` (`A:E20:604`) |
-| `--write-ligand PATH` | None | (`prepare-complex` only) Also write the reconstructed ligand `.sdf`/`.mol` alongside the complex PDB |
+| `--pose N` | `1` | 1-based pose index for `-d` multi-pose files (refused with `-c`) |
+| `--engine NAME` | `auto` | Force pose parser on `-d`: `auto`, `vina`, `smina`, `gnina`, `autodock4`, `rdock`, `gold`, `generic` (refused with `-c`) |
+| `--ligand-resname ID` | Auto-detect | Override ligand selection in `-c`: bare resname (`E20`) or `CHAIN:RESNAME:RESNUM` (`A:E20:604`; refused with `-d`) |
+| `--write-ligand PATH` | None | (`prepare-complex` only) Write the matching explicit-H ligand `.sdf`/`.mol` alongside the complex PDB |
 
----
+## What Refuses Loudly
 
-## What Refuses Loudly & How to Fix It
-
-| Refusal / Exception | Cause | Fix |
+| Exception | Cause | Fix |
 |---|---|---|
-| `ChiralInversionError` | Realised 3D pose coordinates invert a declared `R/S` stereocentre or `E/Z` double bond | Verify pose and `-l` are the same stereoisomer (or check crystal deposit against its CCD entry) |
-| `StereochemicalAmbiguityError` | Near-planar stereocentre (`\|v_norm\| < 0.10`) or twisted double bond (`60°–120°`) | Inspect pose geometry at the named atoms; discard distorted poses |
-| `CoordinateTransferError` | Misplaced explicit H (`< 1.6 Å` from non-bonded heavy atom or X–H bond outside `0.9–1.45 Å`) | Inspect heavy-atom clash/geometry at the named parent atom |
-| `MissingHeavyAtomError` / `AtomMismatchError` | Pose and reference ligand differ in heavy-atom count or connectivity (or `-l` has multiple fragments / empty bond block) | Supply a single-fragment, chemically complete reference matching the docked compound |
-| `ComplexPreparationError` | Multiple/zero HETATM ligand candidates in `-c`, unrecorded covalent contact (`d < 1.15 × Σr_cov` in `prepare-complex`), or incompatible flag (`--pose` with `-c`) | Pass `--ligand-resname A:RES:NUM`, exclude covalent inhibitors, or match flags to `-c` vs. `-d` |
-
-→ **[Test `reconstruct-ligand` live in 3D (clean vs. inverted Donepezil)](/playground/reconstruct/)**
+| `ChiralInversionError` | 3D pose coordinates invert a declared `R/S` centre or `E/Z` bond | Verify pose and `-l` share the same stereoisomer |
+| `StereochemicalAmbiguityError` | Near-planar stereocentre (`\|v_norm\| < 0.10`) or twisted double bond (`60°–120°`) | Inspect geometry at the named atoms; discard distorted poses |
+| `CoordinateTransferError` | Explicit H `< 1.6 Å` from a non-bonded heavy atom, or X–H length outside `0.9 Å` to `max(1.45, r_cov(parent) + 0.31 + 0.25) Å` | Inspect heavy-atom clash or geometry at the named parent atom |
+| `MissingHeavyAtomError` / `AtomMismatchError` | Heavy-atom count/connectivity mismatch, multi-fragment salt, or empty bond block in `-l` | Supply a single-fragment, chemically complete reference |
+| `LigandAdmissibilityError` | Covalent `LINK`/`CONECT` or unrecorded covalent contact (`d < 1.15 × Σr_cov`), multiple `MODEL`s, or ligand `altLoc`s in `-c` | Exclude covalent adducts, split multi-model PDBs, or pick one conformer |
+| `ComplexPreparationError` | Zero or multiple HETATM ligand candidates in `-c`, unsupported `-o` suffix, or mismatched `-c`/`-d` flags | Pass `--ligand-resname A:RES:NUM`, use `.sdf`/`.mol`/`.pdb`, and match flags to input mode |
 
 ## Next Steps
 
-- Need to merge a separate receptor PDB with one or many docked pose files? Go to [Complex Generation](/workflows/complex-generation/).
-- Want the theory behind the stereochemical and explicit-H gates? Read [Authority Separation & Gates](/concepts/authority-separation/).
+- Merge a separate receptor with docked poses in [Complex Generation](/workflows/complex-generation/).
+- Review the stereochemical and explicit-H gate rules in [Authority Separation & Gates](/concepts/authority-separation/).

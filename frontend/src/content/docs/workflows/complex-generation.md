@@ -1,23 +1,25 @@
 ---
 title: Complex Generation
-description: How-to guide for merging a prepared receptor with docked poses from 8 formats into verified MD-ready complexes using dock2md build and batch.
+description: Merge a prepared receptor with docked poses from 8 formats into verified MD-ready complexes using dock2md build and batch.
 ---
 
-Use **`dock2md build`** to generate complex PDB(s) for **one compound**, or **`dock2md batch`** to process an entire directory of docking outputs with per-compound fault isolation.
+Use **`dock2md build`** for one compound or **`dock2md batch`** for an entire docking folder with per-compound fault isolation. The verified `_complex.pdb` files feed directly into **GROMACS** (`dock2md md run` / `pdb2gmx`), **CHARMM-GUI Solution Builder**, **OpenMM**, **PLIP / ProLIF / Discovery Studio**, and **PyMOL / ChimeraX**.
 
-## Prerequisites & Inputs
+→ Try `dock2md build` live in 3D in the **[Complex Generation Playground](/playground/complex/)**.
 
-| Input | `build` Flag | `batch` Flag | Notes |
+## Inputs & Outputs
+
+| Role | `build` Flag | `batch` Flag | Notes |
 |---|---|---|---|
-| **Prepared receptor** | `-r` / `--receptor` | `-r` / `--receptor` (or `--project-dir`) | `.pdb` or `.pdbqt`, consumed unchanged |
-| **Docking pose(s)** | `-d` / `--docking` (single file; directory only for `gold`) | `-d` / `--docking-dir` (directory, or single Glide `_pv.maegz`) | Format selected explicitly via `--engine` (never auto-detected) |
-| **Reference ligand(s)** | `-l` / `--ligand` (single `.sdf`/`.mol2`) | `-l` / `--ligand-dir` (folder of `<ID>.sdf`/`.mol2`, searched recursively) | Required for `--mode md` on bond-lossy formats (or auto-found beside `dock` output) |
+| **Prepared receptor** | `-r` / `--receptor` | `-r` / `--receptor` *(or `--project-dir`)* | `.pdb` or `.pdbqt`, consumed unchanged |
+| **Docking pose(s)** | `-d` / `--docking` *(single file; dir for `gold`)* | `-d` / `--docking-dir` *(dir, or single Glide `_pv.maegz`)* | Format declared via `--engine` (never auto-detected) |
+| **Reference ligand(s)** | `-l` / `--ligand` *(single `.sdf`/`.mol2`)* | `-l` / `--ligand-dir` *(recursive `<ID>.sdf`/`.mol2` folder)* | Required for `--mode md` on bond-lossy formats; auto-paired from `dock` output |
 
 ---
 
-## Recipe 1: Build One Verified MD-Ready Complex (`build`)
+## Recipe 1: Build One MD-Ready Complex (`build`)
 
-```bash title="Merge receptor PDB + Vina pose 1 + reference SDF in strict MD mode"
+```bash title="Merge receptor + Vina pose 1 + reference SDF in strict MD mode"
 dock2md build \
   -r receptor.pdb \
   -d docking/donepezil.pdbqt \
@@ -40,63 +42,71 @@ dock2md batch \
 ```
 
 :::tip[Direct hand-off from `dock2md dock`]
-`dock2md dock -o dock_out/` writes poses to `dock_out/poses/` and 3D chemistry references to `dock_out/ligands/`. You can run `dock2md batch -r receptor.pdb -d dock_out/poses --mode md -o complexes/` without passing `-l`; Dock2MD auto-pairs each `<ID>.sdf` beside the poses.
+`dock2md dock -o dock_out/` writes `poses/` and 3D references in `ligands/`. Run `dock2md batch -r receptor.pdb -d dock_out/poses --mode md -o complexes/` without `-l` to auto-pair each `<ID>.sdf`.
 :::
 
----
-
-## Outputs
-
-```text title="Output file naming (ComplexWriter)"
-complexes/
-└── donepezil_pose1_complex.pdb    # --mode md suffix: _complex.pdb (receptor + explicit-H ligand)
-
-complexes_batch/
-├── compound_a_pose1_complex.pdb
-├── compound_a_pose2_complex.pdb
-└── compound_a_pose3_complex.pdb   # --mode visualization writes _visual.pdb instead
+```text title="Outputs (ComplexWriter — refuses/skips existing files unless --overwrite)"
+complexes/donepezil_pose1_complex.pdb      # --mode md suffix: _complex.pdb
+complexes_batch/compound_a_pose1_visual.pdb  # --mode visualization suffix: _visual.pdb
 ```
 
-Existing files are **not** overwritten by default (`build` refuses; `batch` skips) unless you pass `--overwrite`.
+---
 
 ## Supported Pose Formats (`--engine`)
 
-| `--engine` | Format | `-l` Required for `--mode md`? | `build` vs. `batch` Scope |
+| `--engine` | Format | `-l` Required in `--mode md`? | Scope |
 |---|---|---|---|
-| `vina` *(default)* | AutoDock Vina `.pdbqt` | **Yes** | Both |
-| `smina` | Smina `.pdbqt` | **Yes** | Both |
-| `gnina` | GNINA `.pdbqt` | **Yes** | Both (rank via `--gnina-score`) |
-| `autodock4` | AutoDock4 `.dlg` (all GA runs ranked by free energy) | **Yes** | Both |
-| `rdock` | rDock / rxDock multi-record `.sd`/`.sdf` | Optional *(pass `-l` for stereo gate)* | Both |
-| `gold` | CCDC GOLD `gold_soln_*.sdf` (1 pose per file) | Optional *(pass `-l` for stereo gate)* | `build` takes compound's solution dir; `batch` takes parent dir |
-| `generic` | Non-docking `.pdb`, `.sdf`, `.mol2` (pose 1 only) | **Yes** for `.pdb` | Both (`build`/`batch` only; no docking score) |
-| `glide` | Schrödinger Glide `_pv.maegz` multi-compound container | Optional *(native Maestro chemistry)* | **`batch` / `interactions` / `screen` only** (refused by `build`) |
+| `vina` *(default)*, `smina`, `gnina` | PDBQT (`gnina` ranked via `--gnina-score`) | **Yes** | `build` & `batch` |
+| `autodock4` | `.dlg` (GA runs ranked by free energy) | **Yes** | `build` & `batch` |
+| `rdock` | Multi-record `.sd`/`.sdf` | Optional *(pass `-l` for stereo gate)* | `build` & `batch` |
+| `gold` | `gold_soln_*.sdf` (1 pose/file) | Optional *(pass `-l` for stereo gate)* | `build`: solution dir; `batch`: parent dir |
+| `generic` | Non-docking `.pdb`, `.sdf`, `.mol2` (pose 1 only) | **Yes** for `.pdb` | `build` & `batch` only (no score) |
+| `glide` | Multi-compound `_pv.maegz` container | Optional *(native Maestro chemistry)* | **`batch` / `interactions` / `screen` only** |
 
-## Common Tuning Knobs
+## Tuning Knobs
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--mode` | `auto` | `md` (strict reference chemistry + stereo/H gates), `visualization` (heavy-atom merge only), or `auto` (`md` when `-l` exists, else `visualization`) |
-| `--pose` | `1` | 1-based single pose (`1`), range (`1-3`), or list (`1,3-5`) |
-| `--include-hetatm` | Off | Retain receptor `HETATM` records (waters, cofactors, metals) — required for downstream PLIP `water_bridge` / `metal_complex` detection |
-| `--gnina-score` | `cnnscore` | (`--engine gnina` only) Pose ranking term: `cnnscore`, `cnnaffinity`, or `minimizedaffinity` |
-| `--ligand-resname` | Auto-detect | (`--engine generic` `.pdb` only) Explicit ligand residue or `CHAIN:RESNAME:RESNUM` |
-| `--overwrite` | Off | Replace existing complex PDBs instead of refusing (`build`) or skipping (`batch`) |
+| `--mode` | `auto` | `md` (strict reference chemistry + stereo/H gates), `visualization` (heavy-atom merge), or `auto` (`md` when `-l` exists) |
+| `--pose` | `1` | 1-based pose index (`1`), range (`1-3`), or list (`1,3-5`) |
+| `--include-hetatm` | Off | Keep receptor waters/metals/cofactors (needed for PLIP `water_bridge` / `metal_complex`) |
+| `--gnina-score` | `cnnscore` | (`--engine gnina`) Pose rank term: `cnnscore`, `cnnaffinity`, or `minimizedaffinity` |
+| `--ligand-resname` | Auto-detect | (`--engine generic` `.pdb`) Explicit residue or `CHAIN:RESNAME:RESNUM` |
+| `--overwrite` | Off | Replace existing outputs instead of refusing (`build`) or skipping (`batch`) |
 
----
+<details>
+<summary>Companion prep &amp; inspection commands (detect-ligand, expand-assembly, compare, batch --project-dir)</summary>
 
-## What Refuses Loudly & How to Fix It
+```bash title="Inspect ligand auto-detection and excluded HETATM records"
+dock2md detect-ligand 4EY7_complex.pdb
+# Override if multiple ligands survive: --ligand-resname A:E20:604
+```
+
+```bash title="Reconstruct a biological unit from REMARK 350 BIOMT operators (unique chain IDs)"
+dock2md expand-assembly -r entry.pdb -o assembly.pdb --assembly-id 1 --keep-chains A,B
+```
+
+```bash title="Heavy-atom ligand RMSD between two finished complex PDBs (NOT symmetry-corrected)"
+dock2md compare ref_complex.pdb target_complex.pdb
+# Upper bound for symmetric ligands — use `dock2md validate-docking` for symmetry-corrected RMSD.
+```
+
+```bash title="Auto-discover receptor, docking folder, and ligands folder inside a project"
+dock2md batch --project-dir my_project/ --mode md -o complexes/
+```
+
+</details>
+
+## What Refuses Loudly
 
 | Refusal / Exception | Cause | Fix |
 |---|---|---|
-| Missing reference in `--mode md` | Bond-lossy pose (`.pdbqt`/`.dlg`/`.pdb`) has no `-l` and no colocated `<ID>.sdf` | Pass `-l reference.sdf` (or `-l ligands_dir/` for `batch`) |
-| `BuildConfigError` on `--engine glide` | Glide `_pv.maegz` is a multi-compound container | Switch from `dock2md build` to `dock2md batch` or `dock2md interactions` |
-| `AmbiguousLigandMatchError` / `DuplicateCompoundIdentityError` | Two files normalize to the same compound ID (e.g. `cmpd.sdf` and `cmpd.mol2`) | Remove the duplicate file so each ID maps 1-to-1 |
-| `batch` exits `1` (`reported_failure`) | Zero complexes built across the batch (e.g. passed a single file to `batch -l` instead of a folder) | Check `-l` is a directory matching normalized docking stems (trailing `_out`/`_docked`/`_dock`/`_vina` stripped) |
-
-→ **[Test `dock2md build` live in 3D](/playground/complex/)**
+| Missing reference in `--mode md` | Bond-lossy pose (`.pdbqt`/`.dlg`/`.pdb`) lacks `-l` and colocated `<ID>.sdf` | Pass `-l reference.sdf` (or `-l ligands_dir/` for `batch`) |
+| `BuildConfigError` on `--engine glide` | Glide `_pv.maegz` is a multi-compound container | Use `dock2md batch` or `dock2md interactions` |
+| `AmbiguousLigandMatchError` / `DuplicateCompoundIdentityError` | Two files normalize to the same compound ID (e.g. `cmpd.sdf` & `cmpd.mol2`) | Keep one reference per compound ID |
+| `batch` exits `1` | Zero complexes built (e.g. single file passed to `batch -l` instead of a folder) | Point `-l` at a directory matching normalized docking stems |
 
 ## Next Steps
 
-- Ready to score poses by active-site contacts without storing per-pose complexes? Continue to [Existing-Docking Analysis & PLIP Ranking](/workflows/existing-docking/).
-- Taking one verified complex straight into MD? Go to [Molecular Dynamics & Google Colab](/workflows/molecular-dynamics/).
+- Score poses by active-site contacts without saving complexes in [Existing-Docking Analysis & PLIP Ranking](/workflows/existing-docking/).
+- Take a verified complex into simulation in [Molecular Dynamics & Google Colab](/workflows/molecular-dynamics/).
