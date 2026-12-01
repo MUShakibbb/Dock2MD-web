@@ -119,19 +119,23 @@ export default function ContractShowcase() {
         {tab === 'ranked' && (
           <pre className="m-0 whitespace-pre">
             <span style={{ color: 'var(--ink-3)' }}>$ </span>
-            <span>dock2md interactions --config workflow_existing_docking.yaml</span>
+            <span>dock2md interactions \</span>
+            {'\n  '}
+            <span>--config workflow_existing_docking.yaml</span>
             {'\n\n'}
-            <span style={{ color: 'var(--ink-3)' }}>rank  compound        score   key_res  pocket  profile  elig</span>
+            <span style={{ color: 'var(--ink-3)' }}>#  compound       score    key   pckt  prof</span>
             {'\n'}
             <span style={{ color: 'var(--ok)', fontWeight: 600 }}>1</span>
-            {'     CHEMBL1179697  -13.178   1.00    0.86    1.00    pass\n'}
+            {'  CHEMBL1179697  -13.178  1.00  0.86  1.00\n'}
             <span style={{ color: 'var(--ink-2)', fontWeight: 600 }}>2</span>
-            {'     CHEMBL1081032  -11.659   1.00    1.00    1.00    pass\n'}
+            {'  CHEMBL1081032  -11.659  1.00  1.00  1.00\n'}
             <span style={{ color: 'var(--ink-3)', fontWeight: 600 }}>3</span>
-            {'     CHEMBL1082979   -9.569   0.00    0.43    0.33    pass\n\n'}
+            {'  CHEMBL1082979   -9.569  0.00  0.43  0.33\n\n'}
             <span style={{ color: 'var(--ink-3)' }}>
-              # 113 PLIP 3.0.0 contacts · weighted_rank_sum · 0.34 s{'\n'}
-              # Wrote interactions.csv, final_ranking.csv, run_manifest.json
+              # 113 PLIP 3.0.0 contacts · 0.34 s{'\n'}
+              # weighted_rank_sum · 3/3 eligible{'\n'}
+              # Wrote interactions.csv, final_ranking.csv,{'\n'}
+              #       run_manifest.json
             </span>
           </pre>
         )}
