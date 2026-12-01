@@ -122,7 +122,11 @@ export default defineConfig({
         },
         {
           tag: 'link',
-          attrs: { rel: 'alternate', type: 'text/plain', title: 'LLM-readable guide (llms.txt)', href: '/llms.txt' },
+          attrs: { rel: 'alternate', type: 'text/plain', title: 'LLM-readable router (llms.txt)', href: '/llms.txt' },
+        },
+        {
+          tag: 'link',
+          attrs: { rel: 'alternate', type: 'text/plain', title: 'Complete LLM technical manual (llms-full.txt)', href: '/llms-full.txt' },
         },
         {
           tag: 'script',
