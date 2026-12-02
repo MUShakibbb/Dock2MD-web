@@ -37,8 +37,10 @@ Patch release **`v0.5.1`** introduces **zero scientific, algorithmic, MD Protoco
 
 | Resource | Persistent Link / DOI | Scope |
 |---|---|---|
+| **Preprint (Primary Citation)** | [`10.21203/rs.3.rs-11917977/v1`](https://doi.org/10.21203/rs.3.rs-11917977/v1) | Research Square preprint (`2026-12-01`) — primary manuscript reference |
 | **Source Code (Latest `v0.5.1`)** | [github.com/MUShakibbb/Dock2MD](https://github.com/MUShakibbb/Dock2MD) | Active MIT repository + 3-OS GitHub-hosted CI |
-| **Zenodo Code Archive (`v0.5.0` Baseline)** | [`10.5281/zenodo.24650808`](https://doi.org/10.5281/zenodo.24650808) *(Concept DOI: `10.5281/zenodo.24650807`)* | Exact source snapshot matching the `v0.5.0` benchmark table above |
+| **Zenodo Software Concept DOI (All Versions)** | [`10.5281/zenodo.24650807`](https://doi.org/10.5281/zenodo.24650807) | Version-agnostic Zenodo DOI resolving to the latest archived Dock2MD release |
+| **Zenodo Code Archive (`v0.5.0` Baseline)** | [`10.5281/zenodo.24650808`](https://doi.org/10.5281/zenodo.24650808) | Exact frozen source snapshot matching the `v0.5.0` benchmark table above |
 | **Zenodo Benchmark Archive** | [`10.5281/zenodo.24582762`](https://doi.org/10.5281/zenodo.24582762) | Benchmark scripts, inputs, and result tables |
 | **Zenodo UOX Raw Trajectories** | [`10.5281/zenodo.24614485`](https://doi.org/10.5281/zenodo.24614485) | `4 × 100 ns` urate oxidase (`4N3M`) trajectories |
 
@@ -46,19 +48,39 @@ Patch release **`v0.5.1`** introduces **zero scientific, algorithmic, MD Protoco
 
 ## How to Cite Dock2MD
 
-Use [`CITATION.cff`](https://github.com/MUShakibbb/Dock2MD/blob/main/CITATION.cff) (tracks latest release **`0.5.1`**, `2026-11-30`; author ORCID [`0009-0007-6921-2211`](https://orcid.org/0009-0007-6921-2211)) or cite the frozen **`v0.5.0`** manuscript Zenodo archive below. Every run also writes a `CITATION.txt` listing the external tools actually invoked — cite those tools as well.
+Please cite the **Research Square preprint** ([`10.21203/rs.3.rs-11917977/v1`](https://doi.org/10.21203/rs.3.rs-11917977/v1), published `2026-12-01`) as the primary reference for Dock2MD. Author: **Md Misbah Uddin Shakib** (ORCID [`0009-0007-6921-2211`](https://orcid.org/0009-0007-6921-2211), Department of Biochemistry and Molecular Biology, Mawlana Bhashani Science and Technology University). Machine-readable metadata is also maintained in [`CITATION.cff`](https://github.com/MUShakibbb/Dock2MD/blob/main/CITATION.cff). Every run also writes a `CITATION.txt` listing the external tools actually invoked — cite those tools as well.
+
+### Primary Citation — Preprint (Research Square)
 
 ```bibtex
-@software{shakib_dock2md_2026,
+@article{shakib_dock2md_2026,
   author       = {Shakib, Md Misbah Uddin},
-  title        = {Dock2MD: A Modular, Auditable Workflow for Structure-Based Drug Design},
-  version      = {0.5.0},
+  title        = {Dock2MD: a declarative workflow enforcing chemical contracts across molecular docking, interaction triage, molecular dynamics, and dataset export},
+  journal      = {Research Square},
   year         = {2026},
-  publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.24650808},
-  url          = {https://github.com/MUShakibbb/Dock2MD}
+  month        = dec,
+  note         = {Preprint},
+  doi          = {10.21203/rs.3.rs-11917977/v1},
+  url          = {https://doi.org/10.21203/rs.3.rs-11917977/v1}
 }
 ```
+
+<details>
+<summary>Secondary Citation — Software Archive (Zenodo Concept DOI)</summary>
+
+```bibtex
+@software{shakib_dock2md_software_2026,
+  author       = {Shakib, Md Misbah Uddin},
+  title        = {Dock2MD: A Modular, Auditable Workflow for Structure-Based Drug Design},
+  year         = {2026},
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.24650807},
+  url          = {https://doi.org/10.5281/zenodo.24650807},
+  note         = {Concept DOI (all versions). Frozen v0.5.0 manuscript code archive: 10.5281/zenodo.24650808}
+}
+```
+
+</details>
 
 ## Next Steps
 

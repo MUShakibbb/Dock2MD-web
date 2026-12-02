@@ -1,7 +1,9 @@
 # Dock2MD — Complete Technical Operating Manual for AI Agents & Automated Pipelines
 
-> **Authoritative Source Verified:** `https://github.com/MUShakibbb/Dock2MD` at `origin/main` (`b81d39bc826ee0e79508aa4daa611727db3ef304`, release tag `v0.5.1` `97ec380`, `CITATION.cff` `version: 0.5.1`, `2026-11-30`).
-> **Manuscript Benchmark Archive (Frozen):** `v0.5.0` — Zenodo Code DOI `https://doi.org/10.5281/zenodo.24650808` (Concept DOI `https://doi.org/10.5281/zenodo.24650807`), Benchmark Archive `https://doi.org/10.5281/zenodo.24582762`, UOX `4 x 100 ns` Trajectories `https://doi.org/10.5281/zenodo.24614485`.
+> **Authoritative Source Verified:** `https://github.com/MUShakibbb/Dock2MD` at `origin/main` (`e808146`, `v0.5.1` + `complexes` interaction-only ranking; `CITATION.cff` `version: 0.5.1`, `2026-11-30`).
+> **Author:** Md Misbah Uddin Shakib (ORCID: `0009-0007-6921-2211`, `https://orcid.org/0009-0007-6921-2211`), Department of Biochemistry and Molecular Biology, Mawlana Bhashani Science and Technology University.
+> **Primary Citation (Preprint, `2026-12-01`):** Research Square — `https://doi.org/10.21203/rs.3.rs-11917977/v1` (*Dock2MD: a declarative workflow enforcing chemical contracts across molecular docking, interaction triage, molecular dynamics, and dataset export*).
+> **Zenodo Archives:** Software Concept DOI (all versions) `https://doi.org/10.5281/zenodo.24650807`; Frozen `v0.5.0` manuscript code archive `https://doi.org/10.5281/zenodo.24650808`; Benchmarks & tables archive `https://doi.org/10.5281/zenodo.24582762`; UOX `4 x 100 ns` MD trajectories `https://doi.org/10.5281/zenodo.24614485`.
 > **Portability Delta (`v0.5.1`, `DD-509`, `EV-BENCH-319`):** Adds experimental Apple Silicon macOS (`arm64`) and native Windows (`win-64`) CLI support plus 3-OS GitHub-hosted CI with **zero scientific, algorithmic, MD Protocol v1, execution/resume, or benchmark changes relative to `v0.5.0`**.
 > **License:** MIT (Python core, notebook, templates). External GPL-2.0-only tools (`PLIP 3.0.0`, `Open Babel 3.1.1`) are user-installed via `conda-forge` (`environment.yml` / `environment-windows.yml`) and excluded from pip metadata (`DD-245`, `THIRD_PARTY_LICENSES.md`).
 > **Companion Website & Stateless Playgrounds:** `https://dock2md.pages.dev` (human minimalist docs + live `dock2md 0.5.1` browser workbenches; does not alter `v0.5.0` Table 1 row `L9`).
@@ -574,3 +576,27 @@ dock2md export-dataset -i output/interactions.csv -o ml_dataset/ --actives chemb
 - **No claims of superior VS enrichment or QSAR uplift:** Across 20 evaluable DEKOIS 2.0 targets, Vina+PLIP `+0.065` median delta-BEDROC (`p = 0.027` vs Bonferroni `alpha = 0.025`), GNINA `-0.004` (`p = 0.52`), Curated-Site `+0.006` (`p = 0.18`), and post hoc ECFP4 outperformed Vina+PLIP; Murcko-scaffold CV `LI - L` was null (`p > 0.48`).
 - **Out of scope:** Membrane protein bilayers, nucleic-acid receptors, covalent inhibitors, metal-site parameterization (refused/acknowledged only), axial/planar chirality, symmetric phosphates/phosphonates/sulfonates, labile nitrogens, and free-energy methods (FEP/TI/MM-GBSA/MM-PBSA).
 - **Experimental opt-ins:** MD Protocol v2 (`EV-BENCH-247` adoption condition not met: 1/5 supported, 1/5 worse, 3/5 inconclusive), OpenMM backend, `export-dataset --pharmacophore`, single-VM Slurm/SSH dispatch (`L52`), and `v0.5.1` macOS/Windows native CLI.
+
+---
+
+## 12. Citation & Permanent Archives
+
+- **Author:** Md Misbah Uddin Shakib (ORCID: `0009-0007-6921-2211`, `https://orcid.org/0009-0007-6921-2211`), Department of Biochemistry and Molecular Biology, Mawlana Bhashani Science and Technology University
+- **Primary Preprint (`2026-12-01`, Research Square):** `https://doi.org/10.21203/rs.3.rs-11917977/v1`
+- **Zenodo Software Concept DOI (all versions):** `https://doi.org/10.5281/zenodo.24650807`
+- **Zenodo Frozen `v0.5.0` Manuscript Code Archive:** `https://doi.org/10.5281/zenodo.24650808`
+- **Zenodo Benchmarks & Tables Archive:** `https://doi.org/10.5281/zenodo.24582762`
+- **Zenodo UOX `4 x 100 ns` MD Trajectories:** `https://doi.org/10.5281/zenodo.24614485`
+
+```bibtex
+@article{shakib_dock2md_2026,
+  author       = {Shakib, Md Misbah Uddin},
+  title        = {Dock2MD: a declarative workflow enforcing chemical contracts across molecular docking, interaction triage, molecular dynamics, and dataset export},
+  journal      = {Research Square},
+  year         = {2026},
+  month        = dec,
+  note         = {Preprint},
+  doi          = {10.21203/rs.3.rs-11917977/v1},
+  url          = {https://doi.org/10.21203/rs.3.rs-11917977/v1}
+}
+```
