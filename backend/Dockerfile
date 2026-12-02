@@ -24,8 +24,8 @@ RUN micromamba install -y -n base -c conda-forge \
 
 ARG MAMBA_DOCKERFILE_ACTIVATE=1
 
-# Install Dock2MD v0.5.1 without overriding conda-forge scientific pins (--no-deps).
-ARG DOCK2MD_REF=v0.5.1
+# Install Dock2MD (main @ e808146: v0.5.1 + complexes interaction-only ranking) without overriding conda-forge scientific pins (--no-deps).
+ARG DOCK2MD_REF=e8081467c95e512f8d3ca58874c11dfab00981e1
 RUN pip install --no-cache-dir --no-deps "git+https://github.com/MUShakibbb/Dock2MD.git@${DOCK2MD_REF}"
 
 WORKDIR /app
