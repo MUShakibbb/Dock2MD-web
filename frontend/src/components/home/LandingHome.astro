@@ -589,11 +589,41 @@ const BENCHMARKS = [
 
         <div class="pt-2" style="border-top: 1px solid var(--rule);">
           <div class="d2m-mono text-[11px] uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+            Primary Citation (Preprint)
+          </div>
+          <p class="mt-1.5 mb-0 text-xs leading-relaxed">
+            <strong style="color: var(--ink);">Research Square (2026-12-01):</strong>{' '}
+            <a
+              href="https://doi.org/10.21203/rs.3.rs-11917977/v1"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="d2m-mono underline underline-offset-2"
+              style="color: var(--accent);"
+            >
+              10.21203/rs.3.rs-11917977/v1
+            </a>
+          </p>
+        </div>
+
+        <div class="pt-2" style="border-top: 1px solid var(--rule);">
+          <div class="d2m-mono text-[11px] uppercase tracking-[0.08em]" style="color: var(--ink-3);">
             Permanent Zenodo Archives
           </div>
           <ul class="mt-1.5 mb-0 list-none space-y-1 p-0 text-xs">
             <li>
-              <strong style="color: var(--ink);">Software (v0.5.0 baseline):</strong>{' '}
+              <strong style="color: var(--ink);">Software Concept DOI (all versions):</strong>{' '}
+              <a
+                href="https://doi.org/10.5281/zenodo.24650807"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="d2m-mono underline underline-offset-2"
+                style="color: var(--accent);"
+              >
+                10.5281/zenodo.24650807
+              </a>
+            </li>
+            <li>
+              <strong style="color: var(--ink);">Frozen v0.5.0 code archive:</strong>{' '}
               <a
                 href="https://doi.org/10.5281/zenodo.24650808"
                 target="_blank"
@@ -617,15 +647,15 @@ const BENCHMARKS = [
               </a>
             </li>
             <li>
-              <strong style="color: var(--ink);">Concept DOI (all versions):</strong>{' '}
+              <strong style="color: var(--ink);">UOX 4 × 100 ns trajectories:</strong>{' '}
               <a
-                href="https://doi.org/10.5281/zenodo.24650807"
+                href="https://doi.org/10.5281/zenodo.24614485"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="d2m-mono underline underline-offset-2"
                 style="color: var(--accent);"
               >
-                10.5281/zenodo.24650807
+                10.5281/zenodo.24614485
               </a>
             </li>
           </ul>
@@ -643,7 +673,7 @@ const BENCHMARKS = [
             style="background: var(--raised); border-color: var(--rule);"
           >
             <span class="d2m-mono text-xs font-medium" style="color: var(--ink);">
-              BibTeX · Dock2MD
+              BibTeX · Preprint (Research Square)
             </span>
             <button
               type="button"
@@ -657,14 +687,15 @@ const BENCHMARKS = [
             id="d2m-bibtex-block"
             class="d2m-mono m-0 whitespace-pre-wrap break-words p-3.5 text-xs leading-relaxed"
             style="background: var(--code-bg); color: var(--code-ink);"
-          >{`@software{shakib_dock2md_2026,
+          >{`@article{shakib_dock2md_2026,
   author       = {Shakib, Md Misbah Uddin},
-  title        = {Dock2MD: A Modular, Auditable Workflow for Structure-Based Drug Design},
-  version      = {0.5.0},
+  title        = {Dock2MD: a declarative workflow enforcing chemical contracts across molecular docking, interaction triage, molecular dynamics, and dataset export},
+  journal      = {Research Square},
   year         = {2026},
-  publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.24650808},
-  url          = {https://github.com/MUShakibbb/Dock2MD}
+  month        = dec,
+  note         = {Preprint},
+  doi          = {10.21203/rs.3.rs-11917977/v1},
+  url          = {https://doi.org/10.21203/rs.3.rs-11917977/v1}
 }`}</pre>
         </div>
       </div>

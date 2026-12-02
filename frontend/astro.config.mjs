@@ -19,15 +19,37 @@ const softwareJsonLd = {
   downloadUrl: 'https://github.com/MUShakibbb/Dock2MD/releases/tag/v0.5.1',
   sameAs: [
     'https://github.com/MUShakibbb/Dock2MD',
-    'https://doi.org/10.5281/zenodo.24650808',
+    'https://doi.org/10.21203/rs.3.rs-11917977/v1',
     'https://doi.org/10.5281/zenodo.24650807',
+    'https://doi.org/10.5281/zenodo.24650808',
   ],
+  citation: {
+    '@type': 'ScholarlyArticle',
+    name: 'Dock2MD: a declarative workflow enforcing chemical contracts across molecular docking, interaction triage, molecular dynamics, and dataset export',
+    author: {
+      '@type': 'Person',
+      name: 'Md Misbah Uddin Shakib',
+      sameAs: 'https://orcid.org/0009-0007-6921-2211',
+    },
+    datePublished: '2026-12-01',
+    publisher: {
+      '@type': 'Organization',
+      name: 'Research Square',
+    },
+    identifier: 'https://doi.org/10.21203/rs.3.rs-11917977/v1',
+    url: 'https://doi.org/10.21203/rs.3.rs-11917977/v1',
+  },
   description:
     'A modular, auditable open-source Python CLI for structure-based computer-aided drug design: compound acquisition, 5-engine docking, chemistry-preserving ligand & complex reconstruction with realised-geometry stereochemical and explicit-hydrogen gates, PLIP 3.0.0 interaction triage and ranking, ML dataset export, and reproducible GROMACS molecular dynamics.',
   programmingLanguage: 'Python',
   author: {
     '@type': 'Person',
     name: 'Md Misbah Uddin Shakib',
+    sameAs: 'https://orcid.org/0009-0007-6921-2211',
+    affiliation: {
+      '@type': 'Organization',
+      name: 'Mawlana Bhashani Science and Technology University',
+    },
   },
   offers: {
     '@type': 'Offer',
