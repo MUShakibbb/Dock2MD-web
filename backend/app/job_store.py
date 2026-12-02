@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .dock2md_runner import MAX_BATCH_BUILD_COMPLEXES
+
 MAX_RETAINED_JOBS = 4
 JOB_TTL_SECONDS = 25 * 60
 
@@ -164,6 +166,9 @@ class JobStore:
         if not out_dir.exists() and not cfg_file.exists():
             return None
 
+        is_batch_build = (out_dir / "batch_manifest.csv").exists()
+        max_complex_pdbs = MAX_BATCH_BUILD_COMPLEXES if is_batch_build else 25
+
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             if cfg_file.exists():
@@ -172,12 +177,12 @@ class JobStore:
                 for f in sorted(out_dir.rglob("*")):
                     if f.is_file():
                         rel = f.relative_to(out_dir)
-                        # Include all tabular/provenance artifacts + up to 25 complexes to keep ZIP nimble
+                        # Include all tabular/provenance artifacts (incl. batch_manifest.csv) + complexes
                         if rel.parts and rel.parts[0] == "complexes":
                             continue
                         zf.write(f, arcname=str(rel))
                 comp_dir = out_dir / "complexes"
                 if comp_dir.exists():
-                    for pdb in sorted(comp_dir.glob("*.pdb"))[:25]:
+                    for pdb in sorted(comp_dir.glob("*.pdb"))[:max_complex_pdbs]:
                         zf.write(pdb, arcname=f"complexes/{pdb.name}")
         return buf.getvalue()

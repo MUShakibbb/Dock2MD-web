@@ -2,6 +2,7 @@ import {
   METRIC_META,
   needsReceptorInCsvMode,
   parseResidueTokens,
+  type MetricId,
   type WorkflowConfigState,
 } from './workflowContract';
 
@@ -23,9 +24,9 @@ function safeRefName(name: string | undefined, fallback: string): string {
 /**
  * Emit strictly mode-valid `workflow_existing_docking.yaml`.
  *
- * Contract invariants verified against Dock2MD `origin/main` (`analysis_workflow_config.py`):
- * - `complexes:` never emits `ranking:`, `pose:`, `selection:`, `complex_generation:`,
- *   `scores_input:`, or requirements blocks.
+ * Contract invariants verified against Dock2MD (`analysis_workflow_config.py`):
+ * - `complexes:` never emits `pose:`, `selection:`, `complex_generation:`, `scores_input:`,
+ *   or score-based ranking metrics; interaction-only `ranking:` and requirements are supported.
  * - `interactions_csv:` never emits `pose:`, `selection:`, `complex_generation:`, or `scores_input:`.
  * - `docking:` emits only the active engine/pose/complex/selection/requirements/ranking sections.
  */
@@ -74,18 +75,16 @@ export function buildWorkflowYaml(cfg: WorkflowConfigState, opts: YamlBuildOptio
       lines.push(`  unit: ${cfg.selectionUnit}`);
     }
   } else if (cfg.inputMode === 'complexes') {
+    if (opts.hasReceptor) {
+      lines.push('receptor: receptor.pdb');
+      lines.push('');
+    }
     lines.push('complexes:');
     lines.push('  enabled: true');
     lines.push('  path: complexes_in/');
     if (cfg.complexLigandResname.trim()) {
       lines.push(`  ligand_resname: ${cfg.complexLigandResname.trim()}`);
     }
-    lines.push('');
-    lines.push('output:');
-    lines.push('  interactions_csv: output/interactions.csv');
-    lines.push('  run_manifest: output/run_manifest.json');
-    lines.push('');
-    return lines.join('\n');
   } else {
     if (opts.hasReceptor || needsReceptorInCsvMode(cfg)) {
       lines.push('receptor: receptor.pdb');
@@ -96,7 +95,7 @@ export function buildWorkflowYaml(cfg: WorkflowConfigState, opts: YamlBuildOptio
     lines.push('  path: prior_run/interactions.csv');
   }
 
-  // Active-site requirements (docking & interactions_csv when ranking is enabled)
+  // Active-site requirements (docking, complexes & interactions_csv when ranking is enabled)
   if (cfg.rankingEnabled) {
     if (cfg.reqMode === 'binding') {
       const validRows = cfg.essentialResidues.filter((r) => r.residue.trim());
@@ -149,13 +148,18 @@ export function buildWorkflowYaml(cfg: WorkflowConfigState, opts: YamlBuildOptio
   lines.push('ranking:');
   lines.push(`  enabled: ${cfg.rankingEnabled ? 'true' : 'false'}`);
   if (cfg.rankingEnabled) {
+    const primaryMetric =
+      cfg.inputMode === 'complexes' && METRIC_META[cfg.primaryMetric as MetricId]?.requiresScore
+        ? 'hydrogen_bonds'
+        : cfg.primaryMetric;
     lines.push(`  strategy: ${cfg.strategy}`);
-    lines.push(`  primary_metric: ${cfg.primaryMetric}`);
+    lines.push(`  primary_metric: ${primaryMetric}`);
     lines.push('  metrics:');
     const needsWeights = cfg.strategy === 'weighted_rank_sum';
 
     for (const mid of cfg.metricOrder) {
       const meta = METRIC_META[mid];
+      if (cfg.inputMode === 'complexes' && meta.requiresScore) continue;
       if (meta.gninaOnly && cfg.engine !== 'gnina') continue;
       const m = cfg.metrics[mid];
       if (!m?.enabled) continue;

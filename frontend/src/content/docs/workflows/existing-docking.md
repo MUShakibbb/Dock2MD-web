@@ -14,7 +14,7 @@ Try the **[Existing-Docking & Live PLIP Workbench](/playground/existing-docking/
 | YAML Block | Inputs Required | What Runs |
 |---|---|---|
 | **`docking:`** | `receptor`, `path` *(file or dir)*, optional `ligand`/`ligand_dir`, `engine`, `pose` | Transient MD reconstruction → PLIP 3.0.0 → optional `selection:` / constraints / `ranking:` |
-| **`complexes:`** | `path` *(dir of complex PDBs)*, optional `ligand_resname` | PLIP 3.0.0 directly (scoreless — refuses `ranking:`) |
+| **`complexes:`** | `path` *(dir of complex PDBs)*, optional `ligand_resname` | PLIP 3.0.0 directly + optional interaction-only `ranking:` / active-site requirements (refuses score metrics like `docking_score` or GNINA terms) |
 | **`interactions_csv:`** | `path` *(prior `interactions.csv` + `.summary.csv`)* | Sub-second re-ranking & active-site eligibility filtering (no PLIP); add top-level `receptor:` for residue rules |
 
 ---
@@ -161,7 +161,7 @@ dock2md screen \
 | Placeholder `A:***` or mistyped residue | Load-time receptor check failed | Replace placeholders; verify `CHAIN:RESNUM` in `receptor.pdb` |
 | `InteractionsConfigError` vs `AnalysisWorkflowConfigError` (`mode`) | CLI `--mode auto\|visualization` raises `InteractionsConfigError` (PLIP accepts only `--mode md`); `workflow_existing_docking.yaml` omits `mode:` and raises `AnalysisWorkflowConfigError` if supplied | Use `--mode md` with reference chemistry on CLI; remove any `mode:` key from YAML |
 | `AnalysisWorkflowConfigError` on `keep_complexes: true` | `workflow_existing_docking.yaml` accepts only a directory path, `null`, or `false` (unlike `workflow_standard.yaml`) | Set `keep_complexes: output/complexes` or `null` |
-| `complexes:` combined with `ranking:` | Pre-built complexes carry no docking scores | Disable `ranking:` or use `docking:` / `interactions_csv:` |
+| `complexes:` with score metrics in `ranking:` | Pre-built complexes carry no docking scores | Use interaction-only metrics (e.g. `hydrogen_bonds`, `important_residue_coverage`) or use `docking:` / `interactions_csv:` |
 | `PLIPContractViolation` / `rank` without `--receptor` | PLIP is not `3.0.0`, or residue rules lack a receptor | Reinstall `plip=3.0.0`; pass `--receptor receptor.pdb` |
 
 ## Next Steps

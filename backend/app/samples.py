@@ -103,6 +103,34 @@ BUILD_SAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+BATCH_BUILD_SAMPLES: dict[str, dict[str, Any]] = {
+    "ache_bulk_demo": {
+        "id": "ache_bulk_demo",
+        "title": "AChE (4EY7) Bulk Demo — 1 Clean Pass + 1 Stereo Refusal",
+        "badge": "Bulk Batch · 2 Compounds",
+        "expected_outcome": "partial",
+        "description": (
+            "Runs `dock2md batch --mode md` on two AChE–Donepezil Vina PDBQT poses: "
+            "`donepezil_clean` passes with the matching (R)-enantiomer reference, while "
+            "`donepezil_inverted` is refused by the realised-geometry stereochemical gate "
+            "without halting the rest of the batch."
+        ),
+        "receptor_file": "ache_receptor.pdb",
+        "docking_entries": [
+            ("donepezil_clean.pdbqt", "ache_donepezil_docking.pdbqt"),
+            ("donepezil_inverted.pdbqt", "ache_donepezil_docking.pdbqt"),
+        ],
+        "ligand_entries": [
+            ("donepezil_clean.sdf", "ache_donepezil_ref.sdf"),
+            ("donepezil_inverted.sdf", "ache_donepezil_inverted.sdf"),
+        ],
+        "engine": "vina",
+        "mode": "md",
+        "pose": "1",
+    },
+}
+
+
 DEFAULT_PROFILE_CSV = """chain,residue,interaction_type,distance,angle,comment
 A,PHE295,hydrogen_bond,<=3.8,,Backbone NH anchor in AChE oxyanion/acyl pocket
 A,TRP86,pi_stacking,<=5.5,,Indole pi-stacking in catalytic anionic site
@@ -167,8 +195,9 @@ output:
         "mode": "complexes",
         "description": (
             "Pre-built AChE–Donepezil complex PDB. Skips complex reconstruction and runs PLIP 3.0.0 "
-            "directly to produce interactions.csv, summary, and 3D contact coordinates (no ranking: "
-            "pre-built complex PDBs carry no docking score)."
+            "directly to produce interactions.csv, summary, and 3D contact coordinates, with optional "
+            "interaction-only ranking (docking-score metrics remain refused because pre-built PDBs "
+            "carry no docking score)."
         ),
         "complex_file": "ache_complex.pdb",
         "bundled_files": {
@@ -533,6 +562,7 @@ def list_all_samples() -> dict[str, Any]:
                     k: v
                     for k, v in item.items()
                     if not k.endswith("_file")
+                    and not k.endswith("_entries")
                     and k not in ("interactions_csv", "summary_csv", "coordinates_csv")
                 }
             )
@@ -541,6 +571,7 @@ def list_all_samples() -> dict[str, Any]:
     return {
         "reconstruct": _public(RECONSTRUCT_SAMPLES),
         "build": _public(BUILD_SAMPLES),
+        "batch_build": _public(BATCH_BUILD_SAMPLES),
         "existing_docking": _public(EXISTING_DOCKING_SAMPLES),
         "validate_config": list(CONFIG_VALIDATION_SAMPLES.values()),
     }

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, X } from 'lucide-react';
+import { FolderOpen, Upload, X } from 'lucide-react';
 
 export interface FileSlotRowProps {
   label: string;
@@ -7,6 +7,7 @@ export interface FileSlotRowProps {
   required?: boolean;
   accept: string;
   multiple?: boolean;
+  allowDirectory?: boolean;
   uploadedFiles: File[];
   bundledLabel?: string | null;
   onPickFiles: (files: File[]) => void;
@@ -22,6 +23,7 @@ export default function FileSlotRow({
   required,
   accept,
   multiple,
+  allowDirectory,
   uploadedFiles,
   bundledLabel,
   onPickFiles,
@@ -31,6 +33,7 @@ export default function FileSlotRow({
   canRestoreBundled,
 }: FileSlotRowProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
 
   const hasUploaded = uploadedFiles.length > 0;
@@ -39,6 +42,25 @@ export default function FileSlotRow({
   const handleFiles = (list: FileList | null) => {
     if (!list || list.length === 0) return;
     onPickFiles(Array.from(list));
+  };
+
+  const handleDirectoryFiles = (list: FileList | null) => {
+    if (!list || list.length === 0) return;
+    const allowedExts = accept
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.startsWith('.'));
+    const filtered = Array.from(list).filter((f) => {
+      if (f.name.startsWith('.')) return false;
+      const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || '';
+      if (rel.split('/').some((seg) => seg === '__MACOSX' || seg.startsWith('.'))) return false;
+      if (allowedExts.length === 0) return true;
+      const lower = f.name.toLowerCase();
+      return allowedExts.some((ext) => lower.endsWith(ext));
+    });
+    if (filtered.length > 0) {
+      onPickFiles(filtered);
+    }
   };
 
   return (
@@ -92,6 +114,7 @@ export default function FileSlotRow({
                 aria-label={`Remove uploaded ${label}`}
                 onClick={() => {
                   if (inputRef.current) inputRef.current.value = '';
+                  if (dirInputRef.current) dirInputRef.current.value = '';
                   onClearUploaded();
                 }}
                 className="inline-flex items-center hover:opacity-75"
@@ -148,7 +171,7 @@ export default function FileSlotRow({
         </div>
       </div>
 
-      <div className="shrink-0">
+      <div className="flex shrink-0 items-center gap-1.5">
         <input
           ref={inputRef}
           type="file"
@@ -157,6 +180,16 @@ export default function FileSlotRow({
           onChange={(e) => handleFiles(e.target.files)}
           className="hidden"
         />
+        {allowDirectory && (
+          <input
+            ref={dirInputRef}
+            type="file"
+            multiple
+            {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+            onChange={(e) => handleDirectoryFiles(e.target.files)}
+            className="hidden"
+          />
+        )}
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -165,6 +198,17 @@ export default function FileSlotRow({
           <Upload className="h-3 w-3" />
           {hasUploaded || hasBundled ? 'Replace' : 'Choose'}
         </button>
+        {allowDirectory && (
+          <button
+            type="button"
+            onClick={() => dirInputRef.current?.click()}
+            className="d2m-btn-secondary inline-flex items-center gap-1 px-2 py-1 text-xs"
+            title="Pick a local folder of files"
+          >
+            <FolderOpen className="h-3 w-3" />
+            Folder
+          </button>
+        )}
       </div>
     </div>
   );

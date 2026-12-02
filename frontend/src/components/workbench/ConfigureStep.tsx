@@ -72,6 +72,11 @@ const QUICK_PRESETS: { id: QuickPresetId; label: string }[] = [
   { id: 'pocket_profile', label: 'Pocket + Profile' },
 ];
 
+const COMPLEX_QUICK_PRESETS: { id: QuickPresetId; label: string }[] = [
+  { id: 'complex_hbonds', label: 'H-bonds only' },
+  { id: 'complex_hbonds_key_residues', label: 'H-bonds + Key residues' },
+];
+
 export default function ConfigureStep({
   config,
   slots,
@@ -89,8 +94,9 @@ export default function ConfigureStep({
 
   const isDocking = config.inputMode === 'docking';
   const isComplexes = config.inputMode === 'complexes';
-  const supportsRanking = !isComplexes;
+  const supportsRanking = true;
   const activePreset = detectActiveQuickPreset(config);
+  const quickPresets = isComplexes ? COMPLEX_QUICK_PRESETS : QUICK_PRESETS;
 
   const visibleMetrics = getVisibleMetrics(config);
   const enabledMetricCount = visibleMetrics.filter((m) => config.metrics[m]?.enabled).length;
@@ -128,7 +134,7 @@ export default function ConfigureStep({
           2 · Configure
         </h2>
         <span className="d2m-mono text-[11px]" style={{ color: 'var(--ink-3)' }}>
-          {isComplexes ? 'Direct PLIP 3.0.0' : config.rankingEnabled ? config.strategy : 'PLIP only (ranking off)'}
+          {config.rankingEnabled ? config.strategy : isComplexes ? 'Direct PLIP 3.0.0' : 'PLIP only (ranking off)'}
         </span>
       </div>
 
@@ -195,19 +201,15 @@ export default function ConfigureStep({
         {isComplexes && (
           <div className="space-y-3">
             <div
-              className="border-l-[3px] py-2 pl-3 text-xs leading-relaxed"
+              className="border-l-[3px] py-1.5 pl-3 text-xs leading-relaxed"
               style={{
                 borderLeftColor: 'var(--accent)',
                 backgroundColor: 'var(--raised)',
                 color: 'var(--ink-2)',
               }}
             >
-              <strong style={{ color: 'var(--ink)' }}>Direct PLIP contract:</strong> Skips complex generation and runs
-              PLIP 3.0.0 directly on each complex PDB to write <code className="d2m-mono">interactions.csv</code> and
-              summary. Pre-built complex PDBs carry no docking score, so Dock2MD refuses{' '}
-              <code className="d2m-mono">ranking:</code> and does not apply active-site requirements in this mode — use{' '}
-              <strong style={{ color: 'var(--ink)' }}>Docking Poses</strong> or{' '}
-              <strong style={{ color: 'var(--ink)' }}>Interactions CSV</strong> to rank.
+              Pre-built <code className="d2m-mono">.pdb</code> complexes carry no docking score — PLIP 3.0.0 runs
+              directly and interaction-only ranking metrics are shown below.
             </div>
 
             <label className="block">
@@ -240,7 +242,7 @@ export default function ConfigureStep({
 
               {config.rankingEnabled && (
                 <div className="flex flex-wrap items-center gap-1">
-                  {QUICK_PRESETS.map((p) => {
+                  {quickPresets.map((p) => {
                     const isActive = activePreset === p.id;
                     return (
                       <button
@@ -629,37 +631,34 @@ export default function ConfigureStep({
                 <span className="text-[11px]" style={{ color: 'var(--ink-3)' }}>
                   Test refusal:
                 </span>
-                {!isComplexes ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onInjectFault('mistyped_residue')}
-                      className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
-                    >
-                      A:ALA295
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onInjectFault('placeholder')}
-                      className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
-                    >
-                      A:***
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onInjectFault('typo_key')}
-                      className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
-                    >
-                      stratgey
-                    </button>
-                  </>
-                ) : (
+                <button
+                  type="button"
+                  onClick={() => onInjectFault('mistyped_residue')}
+                  className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
+                >
+                  A:ALA295
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onInjectFault('placeholder')}
+                  className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
+                >
+                  A:***
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onInjectFault('typo_key')}
+                  className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
+                >
+                  stratgey
+                </button>
+                {isComplexes && (
                   <button
                     type="button"
                     onClick={() => onInjectFault('complexes_ranking')}
                     className="d2m-btn-secondary px-2 py-0.5 text-[11px]"
                   >
-                    Add ranking: (verify refusal)
+                    docking_score (verify refusal)
                   </button>
                 )}
               </div>

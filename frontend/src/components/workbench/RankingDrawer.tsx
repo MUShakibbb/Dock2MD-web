@@ -31,7 +31,7 @@ export default function RankingDrawer({ config, onChange }: Props) {
     0
   );
   const needsWeights = config.strategy === 'weighted_rank_sum';
-  const primaryOptions = getPrimaryMetricOptions(config.engine);
+  const primaryOptions = getPrimaryMetricOptions(config.engine, config.inputMode);
 
   const updateMetric = (id: MetricId, patch: Partial<MetricConfig>) => {
     onChange({
@@ -55,6 +55,12 @@ export default function RankingDrawer({ config, onChange }: Props) {
 
   return (
     <div className="space-y-3 pb-3 pt-2 text-xs">
+      {config.inputMode === 'complexes' && (
+        <p className="m-0 text-[11.5px]" style={{ color: 'var(--ink-3)' }}>
+          Pre-built <code className="d2m-mono">.pdb</code> complexes carry no docking score — showing interaction-only
+          metrics.
+        </p>
+      )}
       {/* Strategy + Primary Metric */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <label className="block">

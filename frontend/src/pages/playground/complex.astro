@@ -6,18 +6,19 @@ import BuildPlayground from '../../components/BuildPlayground';
 
 <StarlightPage
   frontmatter={{
-    title: '2. Complex Generation (dock2md build)',
-    description: 'Live dock2md build playground: merge receptor PDB + docked pose + reference chemistry under fail-loud MD-mode gates with 3Dmol.js inspection.',
+    title: '2. Complex Generation (dock2md build / batch)',
+    description: 'Live dock2md build & batch playground: merge receptor PDB + single or bulk docked poses + reference chemistry under fail-loud MD-mode gates with 3Dmol.js inspection.',
     template: 'splash',
   }}
 >
   <div class="d2m-playground-shell not-content">
     <WorkbenchNav active="complex" />
     <p class="mb-3 max-w-[76ch] text-sm leading-relaxed" style="color: var(--ink-2);">
-      Merge your receptor PDB with a bond-lossy docking pose (Vina, Smina, GNINA, AutoDock4, rDock, GOLD, or
-      generic) and reference chemistry (<code>-l</code>) under strict <code>--mode md</code> gates. Replaces
-      error-prone manual stitching in PyMOL or text editors with a verified complex <code>.pdb</code> and SHA-256
-      checksum.
+      Merge your receptor PDB with bond-lossy docking poses (Vina, Smina, GNINA, AutoDock4, rDock, Glide, GOLD, or
+      generic) and reference chemistry (<code>-l</code>) under strict <code>--mode md</code> gates. Run a{' '}
+      <strong>single</strong> complex (<code>dock2md build</code>) or switch to <strong>Bulk</strong> (
+      <code>dock2md batch</code>, up to 60 files / 100 complexes / 25 MB via files, local folders, or <code>.zip</code>)
+      to download verified complex <code>.pdb</code> files and SHA-256 checksums.
     </p>
     <div
       class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-l-[3px] px-3 py-2 text-xs leading-relaxed"

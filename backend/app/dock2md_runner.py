@@ -31,6 +31,20 @@ JOB_TIMEOUT_SEC = int(os.environ.get("JOB_TIMEOUT_SEC", "900"))
 MAX_LIVE_POSES = int(os.environ.get("MAX_LIVE_POSES", "150"))
 MAX_ZIP_EXTRACT_BYTES = 45 * 1024 * 1024
 MAX_BATCH_FILES = 150
+MAX_BATCH_BUILD_FILES = 60
+MAX_BATCH_BUILD_COMPLEXES = 100
+
+VALID_BATCH_ENGINES: tuple[str, ...] = (
+    "vina",
+    "smina",
+    "gnina",
+    "autodock4",
+    "rdock",
+    "gold",
+    "glide",
+    "generic",
+)
+VALID_BATCH_MODES: tuple[str, ...] = ("md", "auto", "visualization")
 
 ALLOWED_DOCKING_EXTENSIONS: tuple[str, ...] = (
     ".pdbqt",
@@ -49,6 +63,10 @@ _OUTCOME_RE = re.compile(r"DOCK2MD_OUTCOME:\s*(\S+)(.*)")
 _SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _POSE_DONE_RE = re.compile(r"interaction\(s\)\s+recorded", re.IGNORECASE)
+_BATCH_DONE_RE = re.compile(r"(?:Complex written to|Failed to process)", re.IGNORECASE)
+_BATCH_FAILED_RE = re.compile(r"^ERROR:\s*Failed to process\s+'([^']+)'\s+pose\s+(\d+):\s*(.+)$")
+_BATCH_SKIPPED_RE = re.compile(r"^WARNING:\s*Skipping\s+'([^']+)':\s*(.+)$")
+_MISSING_POSE_RE = re.compile(r"Pose\s+\d+\s+not found", re.IGNORECASE)
 
 
 def _safe_filename(name: str, fallback: str) -> str:
@@ -161,9 +179,16 @@ def expand_uploaded_files(
                     if len(out) >= max_files:
                         return out
         else:
-            ext = Path(fname).suffix.lower()
+            norm_name = (fname or "").replace("\\", "/")
+            if (
+                norm_name.startswith("__MACOSX/")
+                or "/__MACOSX/" in norm_name
+                or PurePosixPath(norm_name).name.startswith(".")
+            ):
+                continue
+            ext = Path(norm_name).suffix.lower()
             if not allowed_exts or ext in allowed_exts:
-                safe_name = _safe_filename(fname, f"item{allowed_exts[0] if allowed_exts else '.dat'}")
+                safe_name = _safe_filename(norm_name, f"item{allowed_exts[0] if allowed_exts else '.dat'}")
                 _record(safe_name, fbytes)
                 if len(out) >= max_files:
                     return out
@@ -187,8 +212,11 @@ def _parse_outcome(returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
     suggestion = ""
     lines = [ln.rstrip() for ln in combined.splitlines()]
     for idx, ln in enumerate(lines):
-        if ln.lower().startswith("error:") and not error_headline:
+        low = ln.lower()
+        if low.startswith("error:") and not error_headline:
             error_headline = ln[len("error:") :].strip()
+        elif low.startswith("dock2md: error:") and not error_headline:
+            error_headline = ln[len("dock2md: error:") :].strip()
         elif ln.strip() == "Expected:" and idx + 1 < len(lines):
             expected = lines[idx + 1].strip()
         elif ln.strip() == "Found:" and idx + 1 < len(lines):
@@ -197,7 +225,11 @@ def _parse_outcome(returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
             suggestion = lines[idx + 1].strip()
 
     if returncode != 0 and not error_headline:
-        non_empty = [ln.strip() for ln in (stderr + "\n" + stdout).splitlines() if ln.strip()]
+        non_empty = [
+            ln.strip()
+            for ln in (stderr + "\n" + stdout).splitlines()
+            if ln.strip() and not _OUTCOME_RE.search(ln)
+        ]
         error_headline = non_empty[-1] if non_empty else f"dock2md exited with code {returncode}"
 
     return {
@@ -237,8 +269,9 @@ def _run_cli_streaming(
     cwd: Path,
     timeout: int = JOB_TIMEOUT_SEC,
     on_progress: Callable[[int, str], None] | None = None,
+    progress_re: re.Pattern[str] | None = None,
 ) -> tuple[int, str, str, float]:
-    """Run CLI with real-time stderr streaming for async multi-pose PLIP jobs."""
+    """Run CLI with real-time stderr streaming for async multi-pose PLIP or batch jobs."""
     cmd = [DOCK2MD_PYTHON, "-m", "dock2md", *args]
     t0 = time.perf_counter()
     proc = subprocess.Popen(
@@ -252,12 +285,13 @@ def _run_cli_streaming(
     )
     stderr_lines: list[str] = []
     poses_done = 0
+    done_re = progress_re or _POSE_DONE_RE
     assert proc.stderr is not None and proc.stdout is not None
 
     try:
         for line in proc.stderr:
             stderr_lines.append(line)
-            if _POSE_DONE_RE.search(line):
+            if done_re.search(line):
                 poses_done += 1
             if on_progress and line.strip():
                 on_progress(poses_done, line.strip())
@@ -579,6 +613,334 @@ def run_build_complex(
         }
 
 
+def _validate_and_count_pose_expr(pose_expr: str) -> tuple[str, int]:
+    """Validate a Dock2MD pose expression ('1', '1-3', '1,3,5') and return (cleaned, unique_pose_count)."""
+    cleaned = str(pose_expr or "1").strip()
+    if not cleaned:
+        raise ValueError("Pose expression cannot be empty. Use a pose number or range such as '1' or '1-3'.")
+    poses: set[int] = set()
+    tokens = [tok.strip() for tok in cleaned.split(",")]
+    if any(not tok for tok in tokens):
+        raise ValueError(
+            f"Invalid pose expression '{pose_expr}'. Use a pose number, comma list, or range such as '1', '1-3', or '1,3,5'."
+        )
+    for tok in tokens:
+        m = re.fullmatch(r"(\d+)\s*-\s*(\d+)", tok)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            if lo < 1 or hi < lo:
+                raise ValueError(
+                    f"Invalid pose range '{tok}' in pose expression '{pose_expr}'. Ranges must satisfy 1 <= start <= end."
+                )
+            if hi - lo + 1 > MAX_BATCH_BUILD_COMPLEXES + 1:
+                return cleaned, hi - lo + 1
+            poses.update(range(lo, hi + 1))
+        elif tok.isdigit():
+            val = int(tok)
+            if val < 1:
+                raise ValueError(f"Pose index must be >= 1, got '{tok}' in pose expression '{pose_expr}'.")
+            poses.add(val)
+        else:
+            raise ValueError(
+                f"Invalid pose expression '{pose_expr}'. Use a pose number, comma list, or range such as '1', '1-3', or '1,3,5'."
+            )
+    return cleaned, max(1, len(poses))
+
+
+def _flatten_unique_files(
+    expanded: list[tuple[str, bytes]], target_dir: Path, label: str
+) -> list[str]:
+    """Write expanded files flat into `target_dir`, loudly refusing duplicate basenames."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    seen: dict[str, str] = {}
+    written: list[str] = []
+    for rel_path, data in expanded:
+        base = PurePosixPath(rel_path).name
+        key = base.lower()
+        if key in seen:
+            raise ValueError(
+                f"Duplicate {label} filename '{base}' when flattening into {target_dir.name}/ "
+                f"(conflicts with '{seen[key]}'). Rename duplicate files before uploading."
+            )
+        seen[key] = rel_path
+        (target_dir / base).write_bytes(data)
+        written.append(base)
+    return written
+
+
+def _parse_batch_outcomes(stdout: str, stderr: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse genuine per-pose failures and non-missing-pose skips from `dock2md batch` logs.
+
+    A file having fewer poses than requested (e.g. `--pose 1-5` on a 3-pose PDBQT) logs
+    `WARNING: Skipping '<file>': (pose N) Pose N not found ...` — this is NOT a failure
+    and must not inflate `failed_items` / `failed_count`.
+    """
+    failed_items: list[dict[str, Any]] = []
+    skipped_items: list[dict[str, Any]] = []
+    seen_failed: set[tuple[str, int, str]] = set()
+    seen_skipped: set[tuple[str, str]] = set()
+
+    for line in f"{stderr}\n{stdout}".splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        m_fail = _BATCH_FAILED_RE.match(stripped)
+        if m_fail:
+            fname, pose_str, reason = m_fail.group(1), m_fail.group(2), m_fail.group(3).strip()
+            pose_num = int(pose_str)
+            sig = (fname, pose_num, reason)
+            if sig not in seen_failed:
+                seen_failed.add(sig)
+                failed_items.append(
+                    {
+                        "file": fname,
+                        "pose": pose_num,
+                        "reason": reason,
+                        "kind": "failed",
+                    }
+                )
+            continue
+
+        m_skip = _BATCH_SKIPPED_RE.match(stripped)
+        if m_skip:
+            fname, reason = m_skip.group(1), m_skip.group(2).strip()
+            if _MISSING_POSE_RE.search(reason):
+                continue
+            sig_skip = (fname, reason)
+            if sig_skip not in seen_skipped:
+                seen_skipped.add(sig_skip)
+                skipped_items.append(
+                    {
+                        "file": fname,
+                        "reason": reason,
+                        "kind": "skipped",
+                    }
+                )
+
+    return failed_items, skipped_items
+
+
+def execute_batch_build_in_dir(
+    work_dir: Path,
+    *,
+    receptor_bytes: bytes,
+    receptor_filename: str,
+    docking_items: list[tuple[str, bytes]],
+    ligand_items: list[tuple[str, bytes]] | None = None,
+    engine: str = "vina",
+    mode: str = "md",
+    pose: str = "1",
+    include_hetatm: bool = False,
+    on_progress: Callable[[int, str], None] | None = None,
+    timeout_sec: int = JOB_TIMEOUT_SEC,
+) -> dict[str, Any]:
+    """Run real `dock2md batch` inside `work_dir` for async bulk complex generation."""
+    def _batch_error(msg: str, elapsed: float = 0.0) -> dict[str, Any]:
+        return {
+            "ok": False,
+            "returncode": 2,
+            "outcome": "invalid_input",
+            "error": msg,
+            "elapsed_sec": elapsed,
+            "built_count": 0,
+            "failed_count": 0,
+            "skipped_count": 0,
+            "built_complexes": [],
+            "failed_items": [],
+            "skipped_items": [],
+            "has_manifest": False,
+        }
+
+    if engine not in VALID_BATCH_ENGINES:
+        return _batch_error(
+            f"Unsupported docking engine '{engine}'. "
+            f"Expected one of: {', '.join(VALID_BATCH_ENGINES)}."
+        )
+    if mode not in VALID_BATCH_MODES:
+        return _batch_error(
+            f"Unsupported batch build mode '{mode}'. "
+            f"Expected one of: {', '.join(VALID_BATCH_MODES)}."
+        )
+    if not receptor_bytes:
+        return _batch_error("Bulk complex generation requires a receptor structure (.pdb or .pdbqt).")
+    if not docking_items:
+        return _batch_error(
+            "No valid docking pose files found in upload. "
+            "Supported formats: .pdbqt, .sdf, .mol2, .dlg, .mae, .maegz, .pdb, .zip."
+        )
+
+    try:
+        expanded_dock = expand_uploaded_files(
+            docking_items,
+            allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+            max_files=MAX_BATCH_BUILD_FILES + 1,
+        )
+    except ValueError as exc:
+        return _batch_error(str(exc))
+
+    if len(expanded_dock) == 0:
+        return _batch_error(
+            "No valid docking pose files found in upload. "
+            "Supported formats: .pdbqt, .sdf, .mol2, .dlg, .mae, .maegz, .pdb, .zip."
+        )
+    if len(expanded_dock) > MAX_BATCH_BUILD_FILES:
+        return _batch_error(
+            f"Uploaded more than {MAX_BATCH_BUILD_FILES} docking files, which exceeds the "
+            f"web bulk-build limit ({MAX_BATCH_BUILD_FILES} files). Split the batch or run "
+            "`dock2md batch` locally for unlimited scale."
+        )
+
+    try:
+        clean_pose, poses_per_file = _validate_and_count_pose_expr(pose)
+    except ValueError as exc:
+        return _batch_error(str(exc))
+
+    est_complexes = len(expanded_dock) * poses_per_file
+    if est_complexes > MAX_BATCH_BUILD_COMPLEXES:
+        return _batch_error(
+            f"Requested ~{est_complexes} complexes ({len(expanded_dock)} docking file(s) × "
+            f"{poses_per_file} pose(s) each), which exceeds the {MAX_BATCH_BUILD_COMPLEXES}-complex "
+            "web bulk-build limit. Reduce `--pose`, upload fewer files, or run `dock2md batch` locally."
+        )
+
+    expanded_lig: list[tuple[str, bytes]] = []
+    if ligand_items:
+        try:
+            expanded_lig = expand_uploaded_files(
+                ligand_items,
+                allowed_exts=ALLOWED_LIGAND_EXTENSIONS,
+                max_files=MAX_BATCH_FILES,
+            )
+        except ValueError as exc:
+            return _batch_error(str(exc))
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    rec_ext = Path(receptor_filename or "receptor.pdb").suffix.lower()
+    rec_name = f"receptor{rec_ext}" if rec_ext in (".pdb", ".pdbqt") else "receptor.pdb"
+    (work_dir / rec_name).write_bytes(receptor_bytes)
+
+    dock_dir = work_dir / "docking_in"
+    lig_dir = work_dir / "ligands_in"
+    try:
+        _flatten_unique_files(expanded_dock, dock_dir, "docking")
+        if expanded_lig:
+            _flatten_unique_files(expanded_lig, lig_dir, "ligand")
+    except ValueError as exc:
+        return _batch_error(str(exc))
+
+    out_dir = work_dir / "output"
+    comp_dir = out_dir / "complexes"
+    comp_dir.mkdir(parents=True, exist_ok=True)
+
+    args = [
+        "batch",
+        "-r",
+        rec_name,
+        "-d",
+        "docking_in",
+    ]
+    cli_parts = [
+        "dock2md batch",
+        f"-r {rec_name}",
+        "-d docking_in",
+    ]
+    if expanded_lig:
+        args.extend(["-l", "ligands_in"])
+        cli_parts.append("-l ligands_in")
+
+    args.extend(
+        [
+            "--mode",
+            mode,
+            "--engine",
+            engine,
+            "--pose",
+            clean_pose,
+            "-o",
+            "output/complexes",
+            "--overwrite",
+        ]
+    )
+    cli_parts.extend(
+        [
+            f"--mode {mode}",
+            f"--engine {engine}",
+            f"--pose {clean_pose}",
+            "-o output/complexes",
+            "--overwrite",
+        ]
+    )
+    if include_hetatm:
+        args.append("--include-hetatm")
+        cli_parts.append("--include-hetatm")
+
+    rc, stdout, stderr, elapsed = _run_cli_streaming(
+        args,
+        cwd=work_dir,
+        timeout=timeout_sec,
+        on_progress=on_progress,
+        progress_re=_BATCH_DONE_RE,
+    )
+    parsed = _parse_outcome(rc, stdout, stderr)
+
+    built_complexes: list[dict[str, Any]] = []
+    for pdb_path in sorted(comp_dir.glob("*.pdb")):
+        raw = pdb_path.read_bytes()
+        text = raw.decode("utf-8", errors="replace")
+        prot_atoms = sum(1 for ln in text.splitlines() if ln.startswith("ATOM  "))
+        lig_atoms = sum(1 for ln in text.splitlines() if ln.startswith("HETATM"))
+        built_complexes.append(
+            {
+                "filename": pdb_path.name,
+                "stem": pdb_path.stem,
+                "protein_atoms": prot_atoms,
+                "ligand_atoms": lig_atoms,
+                "sha256": _sha256_bytes(raw),
+            }
+        )
+
+    manifest_path = out_dir / "batch_manifest.csv"
+    with manifest_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(
+            fh,
+            fieldnames=["filename", "stem", "protein_atoms", "ligand_atoms", "sha256"],
+        )
+        writer.writeheader()
+        for row in built_complexes:
+            writer.writerow(row)
+
+    preview_filename: str | None = None
+    preview_pdb: str | None = None
+    if built_complexes:
+        preview_filename = built_complexes[0]["filename"]
+        preview_pdb = (comp_dir / preview_filename).read_text(encoding="utf-8", errors="replace")
+
+    failed_items, skipped_items = _parse_batch_outcomes(stdout, stderr)
+
+    return {
+        **parsed,
+        "mode": mode,
+        "engine": engine,
+        "pose": clean_pose,
+        "elapsed_sec": elapsed,
+        "cli_command": " ".join(cli_parts),
+        "stdout": stdout.strip(),
+        "stderr": stderr[-6000:].strip(),
+        "docking_file_count": len(expanded_dock),
+        "ligand_file_count": len(expanded_lig),
+        "built_count": len(built_complexes),
+        "failed_count": len(failed_items),
+        "skipped_count": len(skipped_items),
+        "built_complexes": built_complexes,
+        "complex_keys": [c["stem"] for c in built_complexes],
+        "failed_items": failed_items,
+        "skipped_items": skipped_items,
+        "preview_filename": preview_filename,
+        "preview_pdb": preview_pdb,
+        "has_manifest": manifest_path.exists(),
+    }
+
+
 def _read_csv_rows(path: Path, limit: int = 2500) -> tuple[list[dict[str, str]], int]:
     if not path.exists():
         return [], 0
@@ -675,13 +1037,13 @@ def _sanitize_existing_docking_yaml(
             "path": complexes_dir_rel,
             "ligand_resname": prev_resname,
         }
-        if receptor_rel and "receptor" in data:
+        if receptor_rel:
             data["receptor"] = receptor_rel
         data.pop("docking", None)
         data.pop("interactions_csv", None)
         # Keep complexes mode honest: only strip a disabled template `ranking:` block.
         # If raw YAML explicitly enables `ranking:` with `complexes:`, leave it intact
-        # so Dock2MD's real validator/CLI reports the exact contract refusal.
+        # so Dock2MD's real validator/CLI runs interaction-only ranking or refuses score metrics.
         if isinstance(data.get("ranking"), dict) and data["ranking"].get("enabled") is False:
             data.pop("ranking", None)
     else:
@@ -725,7 +1087,7 @@ def _sanitize_existing_docking_yaml(
         "run_manifest": "output/run_manifest.json",
     }
     ranking_enabled = isinstance(data.get("ranking"), dict) and data["ranking"].get("enabled", True) is not False
-    if ranking_enabled and mode != "complexes":
+    if ranking_enabled:
         out_cfg["final_ranking_csv"] = "output/final_ranking.csv"
     if mode == "docking":
         out_cfg["scores_output"] = "output/scores_output.csv"
@@ -998,8 +1360,20 @@ def execute_existing_docking_in_dir(
         if comp_in.exists():
             all_pdbs = sorted(comp_in.glob("*.pdb"))
             complex_keys = [p.stem for p in all_pdbs]
-            for p in all_pdbs[:inline_complex_limit]:
-                complexes_inline[p.stem] = p.read_text(encoding="utf-8", errors="replace")
+            preferred = []
+            for row in ranking[:inline_complex_limit]:
+                cid = (row.get("compound_id") or "").strip()
+                if cid in complex_keys and cid not in preferred:
+                    preferred.append(cid)
+            for k in complex_keys:
+                if len(preferred) >= inline_complex_limit:
+                    break
+                if k not in preferred:
+                    preferred.append(k)
+            for k in preferred:
+                p = comp_in / f"{k}.pdb"
+                if p.exists():
+                    complexes_inline[k] = p.read_text(encoding="utf-8", errors="replace")
 
     return {
         **parsed,

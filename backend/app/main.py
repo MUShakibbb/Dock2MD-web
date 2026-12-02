@@ -1,10 +1,11 @@
-"""FastAPI service exposing Dock2MD's 3 core interactive workflows.
+"""FastAPI service exposing Dock2MD's core interactive workflows.
 
 Endpoints:
-  GET  /health                         -> Container readiness + pinned tool versions + pose limits
+  GET  /health                         -> Container readiness + pinned tool versions + pose/batch limits
   GET  /api/samples                    -> Built-in sample presets metadata
   POST /api/reconstruct                -> Real `dock2md reconstruct-ligand`
-  POST /api/build                      -> Real `dock2md build` (complex generation + gates)
+  POST /api/build                      -> Real `dock2md build` (single complex generation + gates)
+  POST /api/batch-build/jobs           -> Async bulk `dock2md batch` (up to 60 files / 100 complexes)
   POST /api/existing-docking           -> Sync `dock2md interactions --config` (small runs / compat)
   POST /api/existing-docking/jobs      -> Async background job (up to 150 poses, multi-file/ZIP, full ranking)
   GET  /api/jobs/{job_id}              -> Poll live progress + fetch structured result
@@ -26,7 +27,10 @@ from fastapi.responses import Response
 
 from .dock2md_runner import (
     JOB_TIMEOUT_SEC,
+    MAX_BATCH_BUILD_COMPLEXES,
+    MAX_BATCH_BUILD_FILES,
     MAX_LIVE_POSES,
+    execute_batch_build_in_dir,
     execute_existing_docking_in_dir,
     probe_runtime_versions,
     run_build_complex,
@@ -36,6 +40,7 @@ from .dock2md_runner import (
 )
 from .job_store import JobRecord, JobStore
 from .samples import (
+    BATCH_BUILD_SAMPLES,
     BUILD_SAMPLES,
     EXISTING_DOCKING_SAMPLES,
     RECONSTRUCT_SAMPLES,
@@ -124,6 +129,8 @@ async def health() -> dict[str, Any]:
         "max_upload_mb": MAX_UPLOAD_MB,
         "max_batch_upload_mb": MAX_BATCH_UPLOAD_MB,
         "max_live_poses": MAX_LIVE_POSES,
+        "max_batch_build_files": MAX_BATCH_BUILD_FILES,
+        "max_batch_build_complexes": MAX_BATCH_BUILD_COMPLEXES,
         "versions": _CACHED_VERSIONS,
     }
 
@@ -249,6 +256,96 @@ async def api_build(
         )
         gc.collect()
     return result
+
+
+@app.post("/api/batch-build/jobs")
+async def api_create_batch_build_job(
+    sample_id: str | None = Form(default=None),
+    engine: str = Form(default="vina"),
+    mode: str = Form(default="md"),
+    pose: str = Form(default="1"),
+    include_hetatm: bool = Form(default=False),
+    omit_sample_reference: bool = Form(default=False),
+    receptor_file: UploadFile | None = File(default=None),
+    docking_files: list[UploadFile] | None = File(default=None),
+    ligand_files: list[UploadFile] | None = File(default=None),
+) -> dict[str, Any]:
+    """Queue an async `dock2md batch` job supporting up to 60 docking files and 100 complexes."""
+    rec_upload = await _read_upload(receptor_file, "receptor file", max_bytes=MAX_BATCH_UPLOAD_BYTES)
+    all_dock = await _read_upload_list(docking_files, "docking files", max_total_bytes=MAX_BATCH_UPLOAD_BYTES)
+    all_lig = await _read_upload_list(ligand_files, "ligand reference files", max_total_bytes=MAX_BATCH_UPLOAD_BYTES)
+
+    total_upload_bytes = (
+        (len(rec_upload[1]) if rec_upload else 0)
+        + sum(len(b) for _, b in all_dock)
+        + sum(len(b) for _, b in all_lig)
+    )
+    if total_upload_bytes > MAX_BATCH_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Total uploaded batch files exceed the {MAX_BATCH_UPLOAD_MB} MB batch limit.",
+        )
+
+    if sample_id and sample_id in BATCH_BUILD_SAMPLES:
+        spec = BATCH_BUILD_SAMPLES[sample_id]
+        rec_filename, rec_bytes = (
+            rec_upload
+            if rec_upload
+            else (spec["receptor_file"], sample_path(spec["receptor_file"]).read_bytes())
+        )
+        if not all_dock:
+            all_dock = [
+                (dest_name, sample_path(src_file).read_bytes())
+                for dest_name, src_file in spec["docking_entries"]
+            ]
+            if not all_lig and not omit_sample_reference and spec.get("ligand_entries"):
+                all_lig = [
+                    (dest_name, sample_path(src_file).read_bytes())
+                    for dest_name, src_file in spec["ligand_entries"]
+                ]
+        engine = engine or spec["engine"]
+        mode = mode or spec["mode"]
+        pose = pose or spec["pose"]
+    elif sample_id:
+        raise HTTPException(status_code=400, detail=f"Unknown batch-build sample_id '{sample_id}'.")
+    else:
+        if rec_upload is None or not all_dock:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide sample_id='ache_bulk_demo' or upload both receptor_file and docking_files.",
+            )
+        rec_filename, rec_bytes = rec_upload
+
+    rec = _JOB_STORE.create_job(total_files=len(all_dock))
+
+    def _worker(job: JobRecord) -> dict[str, Any]:
+        assert job.work_dir is not None
+        res = execute_batch_build_in_dir(
+            job.work_dir,
+            receptor_bytes=rec_bytes,
+            receptor_filename=rec_filename,
+            docking_items=all_dock,
+            ligand_items=all_lig or None,
+            engine=engine,
+            mode=mode,
+            pose=pose,
+            include_hetatm=include_hetatm,
+            on_progress=lambda poses_done, line: _JOB_STORE.update_progress(
+                job.job_id, poses_completed=poses_done, last_log=line
+            ),
+            timeout_sec=JOB_TIMEOUT_SEC,
+        )
+        res["job_id"] = job.job_id
+        res["has_zip"] = bool(res.get("ok") or res.get("built_count", 0) > 0)
+        return res
+
+    _JOB_STORE.launch(rec, _worker)
+    return {
+        "job_id": rec.job_id,
+        "status": rec.status,
+        "max_batch_build_files": MAX_BATCH_BUILD_FILES,
+        "max_batch_build_complexes": MAX_BATCH_BUILD_COMPLEXES,
+    }
 
 
 async def _prepare_existing_docking_kwargs(
