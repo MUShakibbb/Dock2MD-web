@@ -5,7 +5,7 @@ description: Merge a prepared receptor with docked poses from 8 formats into ver
 
 Use **`dock2md build`** for one compound or **`dock2md batch`** for an entire docking folder with per-compound fault isolation. The verified `_complex.pdb` files feed directly into **GROMACS** (`dock2md md run` / `pdb2gmx`), **CHARMM-GUI Solution Builder**, **OpenMM**, **PLIP / ProLIF / Discovery Studio**, and **PyMOL / ChimeraX**.
 
-→ Try `dock2md build` live in 3D in the **[Complex Generation Playground](/playground/complex/)**.
+→ Try both single (`dock2md build`) and **Bulk** (`dock2md batch`, up to 60 files / 100 complexes / 25 MB) live in 3D in the **[Complex Generation Playground](/playground/complex/)**.
 
 ## Inputs & Outputs
 

@@ -1,4 +1,5 @@
 import type {
+  BatchJobCreateResponse,
   BuildResponse,
   ExistingDockingResponse,
   HealthResponse,
@@ -80,8 +81,12 @@ export function createExistingDockingJob(formData: FormData): Promise<JobCreateR
   return fetchJson<JobCreateResponse>('/api/existing-docking/jobs', { method: 'POST', body: formData }, 75_000);
 }
 
-export function fetchJobStatus(jobId: string): Promise<JobStatusResponse> {
-  return fetchJson<JobStatusResponse>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'GET' }, 25_000);
+export function createBatchBuildJob(formData: FormData): Promise<BatchJobCreateResponse> {
+  return fetchJson<BatchJobCreateResponse>('/api/batch-build/jobs', { method: 'POST', body: formData }, 75_000);
+}
+
+export function fetchJobStatus<T = ExistingDockingResponse>(jobId: string): Promise<JobStatusResponse<T>> {
+  return fetchJson<JobStatusResponse<T>>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'GET' }, 25_000);
 }
 
 export function fetchJobComplex(jobId: string, stem: string): Promise<{ key: string; pdb: string }> {

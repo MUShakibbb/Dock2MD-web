@@ -104,7 +104,7 @@ dock2md doctor --profile docking
   - **Python 3.13 / Open Babel `3.2.1` caveat (`EV-BENCH-232`):** Colab Python 3.13 installs `openbabel=3.2.1` (`doctor` flags `[DIFFERS]` vs `3.1.1`). Measured divergence: `67/512` coordinate-only PDBs without `CONECT` (`0/115` with `CONECT`), and `2/9` MD trajectory systems (up to `0.13` occupancy shift on zinc-site histidine H-bonds).
 - **Stateless Live Browser Playgrounds (`https://dock2md.pages.dev/playground/`, real `dock2md 0.5.1` CLI, ephemeral purge):**
   1. `/playground/reconstruct/` — `dock2md reconstruct-ligand` (`-d`/`-c` + `-l`) -> MD-ready explicit-H `.sdf` + stereo gate + 3Dmol.js.
-  2. `/playground/complex/` — `dock2md build --mode md` -> MD-ready SHA-256-verified `complex.pdb` + 3Dmol.js.
+  2. `/playground/complex/` — `dock2md build --mode md` (single) & `dock2md batch` (bulk, up to 60 files / 100 complexes / 25 MB) -> MD-ready SHA-256-verified `complex.pdb` + `.zip` + 3Dmol.js.
   3. `/playground/existing-docking/` — All 3 `workflow_existing_docking.yaml` input modes (`docking:`, `complexes:`, `interactions_csv:`), visual + raw YAML editor, live `/api/validate-config`, async batch PLIP `3.0.0` up to 150 poses (`25 MB` batch / `4 MB` single upload cap), and publication-grade 3D interaction PNG export with legend footer.
 
 ### 2.6 Bundled `examples/` (Git Repo & Source Tarball Only — Omitted From Wheels)
@@ -240,7 +240,7 @@ Every category ships `enabled: false`. Cannot duplicate categories also set inli
 ### 4.5 `workflow_existing_docking.yaml` (`dock2md interactions --config`)
 - **Input (EXACTLY ONE enabled):**
   1. `docking: {enabled: true, receptor (req), path (req), ligand?, ligand_dir?}` (`ligand` and `ligand_dir` mutually exclusive).
-  2. `complexes: {enabled: false, path (req), ligand_resname?: str}` — skips reconstruction, runs PLIP directly. **Presence of `ranking:` key (even `enabled: false`) is REFUSED** because complex PDBs have no docking score.
+  2. `complexes: {enabled: false, path (req), ligand_resname?: str}` — skips reconstruction, runs PLIP directly. Supports interaction-only `ranking:` and active-site requirements (add top-level `receptor:` for residue rules); **score-based metrics (`docking_score`, `docking_score_per_heavy_atom`, GNINA terms) are REFUSED** because complex PDBs have no docking score.
   3. `interactions_csv: {enabled: false, path (req)}` — skips reconstruction & PLIP; sub-second re-ranking & eligibility evaluation.
 - `receptor` (optional top-level fallback for residue-referencing rules/metrics in `complexes`/`interactions_csv` mode).
 - `identifier: {fetch_pubchem: false, source: auto | pubchem}`, `scores_input: null | <csv>`.
@@ -388,7 +388,7 @@ At most ONE requirement block may be enabled (requires `interactions.enabled: tr
 | Exception Class | Surface | Exact Trigger / Numeric Threshold | Safe Agent Action (DO / NEVER DO) |
 |---|---|---|---|
 | `TemplatePlaceholderError` | 1 | Active `"***"` placeholder in enabled YAML subtree | **DO:** Replace placeholder or set `enabled: false`. |
-| `WorkflowConfigError` / `AnalysisWorkflowConfigError` / `MDWorkflowConfigError` / `BatchConfigError` / `ChemblConfigError` / `InteractionsConfigError` / `BuildConfigError` | 1 | Schema error, unknown key, box missing/duplicated, invalid mode/metric, `--mode auto|visualization` on `interactions`/`screen`, `keep_complexes: true` in `workflow_existing_docking.yaml`, `ranking:` with `complexes:` | **DO:** Run `dock2md validate-config <file>` and fix reported keys/modes. |
+| `WorkflowConfigError` / `AnalysisWorkflowConfigError` / `MDWorkflowConfigError` / `BatchConfigError` / `ChemblConfigError` / `InteractionsConfigError` / `BuildConfigError` | 1 | Schema error, unknown key, box missing/duplicated, invalid mode/metric, `--mode auto|visualization` on `interactions`/`screen`, `keep_complexes: true` in `workflow_existing_docking.yaml`, score metrics in `ranking:` with `complexes:` | **DO:** Run `dock2md validate-config <file>` and fix reported keys/modes. |
 | `ChiralInversionError` | 2 | Realised 3D coords invert a declared `R/S` tetrahedral centre or flip a declared `E/Z` double bond vs `-l` | **DO:** Check whether `-l` or the pose has the wrong isomer; fix `-l` or re-dock. **NEVER:** Bypass via `obabel` or `--mode visualization`. |
 | `StereochemicalAmbiguityError` | 2 | Tetrahedral centre near-planar (`\|v_norm\| < 0.10`) or `E/Z` double-bond torsion `60.0° < torsion < 120.0°` | **DO:** Re-dock or supply undistorted 3D conformer. **NEVER:** Strip stereo or pass `--no-validate`. |
 | `CoordinateTransferError` | 2 | Any X–H bond outside `0.9 < d < max(1.45, r_cov(X) + 0.56)` Å (`DD-506`), any H `< 1.6 Å` from non-bonded heavy atom, or RDKit 3D stereo failure | **DO:** Inspect collapsed pose geometry / protonation template. **NEVER:** Drop hydrogens before MD. |

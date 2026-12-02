@@ -12,6 +12,8 @@ export interface HealthResponse {
   max_upload_mb: number;
   max_batch_upload_mb?: number;
   max_live_poses?: number;
+  max_batch_build_files?: number;
+  max_batch_build_complexes?: number;
   versions: RuntimeVersions;
 }
 
@@ -85,6 +87,39 @@ export interface BuildResponse extends BaseOutcome {
     protein_atoms: number;
     ligand_atoms: number;
   };
+}
+
+export interface BatchBuiltComplex {
+  filename: string;
+  stem: string;
+  protein_atoms: number;
+  ligand_atoms: number;
+  sha256: string;
+}
+
+export interface BatchFailedItem {
+  file: string;
+  pose?: number | null;
+  reason: string;
+  kind?: string;
+}
+
+export interface BatchBuildResponse extends BaseOutcome {
+  job_id?: string;
+  has_zip?: boolean;
+  total_inputs?: number;
+  expected_complexes?: number;
+  docking_file_count?: number;
+  ligand_file_count?: number;
+  built_count: number;
+  failed_count: number;
+  skipped_count?: number;
+  built_complexes: BatchBuiltComplex[];
+  failed_items: (BatchFailedItem | string)[];
+  skipped_items?: (BatchFailedItem | string)[];
+  preview_filename?: string;
+  preview_pdb?: string;
+  has_manifest?: boolean;
 }
 
 export interface InteractionRow {
@@ -163,7 +198,14 @@ export interface JobCreateResponse {
   max_live_poses: number;
 }
 
-export interface JobStatusResponse {
+export interface BatchJobCreateResponse {
+  job_id: string;
+  status: 'queued' | 'running' | 'done' | 'error';
+  max_batch_build_files: number;
+  max_batch_build_complexes: number;
+}
+
+export interface JobStatusResponse<T = ExistingDockingResponse> {
   job_id: string;
   status: 'queued' | 'running' | 'done' | 'error';
   poses_completed: number;
@@ -171,7 +213,7 @@ export interface JobStatusResponse {
   last_log: string;
   elapsed_sec: number;
   error?: string | null;
-  result?: ExistingDockingResponse;
+  result?: T;
 }
 
 export interface ValidateConfigResponse extends BaseOutcome {}

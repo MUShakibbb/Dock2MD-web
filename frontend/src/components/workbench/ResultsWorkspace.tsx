@@ -427,6 +427,11 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
     setExpandedPoses({});
   };
 
+  const hasAnyScore = useMemo(
+    () => result.ranking.some((r) => (r.docking_score ?? '').trim() !== ''),
+    [result.ranking]
+  );
+
   const extraRankingCols = useMemo(() => {
     if (!result.ranking?.length) return [];
     const keys = Object.keys(result.ranking[0]);
@@ -482,7 +487,7 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
                   <th className="num px-3 py-2 font-semibold">Rank</th>
                   <th className="px-3 py-2 font-semibold">Compound</th>
                   <th className="num px-3 py-2 font-semibold">Pose</th>
-                  <th className="num px-3 py-2 font-semibold">Score (kcal/mol)</th>
+                  {hasAnyScore && <th className="num px-3 py-2 font-semibold">Score (kcal/mol)</th>}
                   <th className="px-3 py-2 font-semibold">Eligibility</th>
                   {extraRankingCols.map((c) => (
                     <th key={c} className="num whitespace-nowrap px-3 py-2 font-semibold" title={c}>
@@ -494,9 +499,14 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
               </thead>
               <tbody>
                 {result.ranking.map((r, i) => {
-                  const candStem = `${r.compound_id}_pose${r.representative_pose}_complex`;
-                  const hasComplex = allComplexKeys.includes(candStem);
-                  const isSelected = selectedComplexKey === candStem;
+                  const candPoseStem = `${r.compound_id}_pose${r.representative_pose}_complex`;
+                  const candStem = allComplexKeys.includes(candPoseStem)
+                    ? candPoseStem
+                    : allComplexKeys.includes(r.compound_id)
+                    ? r.compound_id
+                    : '';
+                  const hasComplex = Boolean(candStem);
+                  const isSelected = Boolean(candStem && selectedComplexKey === candStem);
                   const passed = r.interaction_eligibility_pass === 'true';
                   return (
                     <tr
@@ -518,9 +528,11 @@ export function ResultsTables({ result, allComplexKeys, selectedComplexKey, onSe
                       <td className="num px-3 py-2" style={{ color: 'var(--ink-2)' }}>
                         {r.representative_pose}
                       </td>
-                      <td className="num px-3 py-2 font-semibold" style={{ color: 'var(--ink)' }}>
-                        {fmtCell(r.docking_score)}
-                      </td>
+                      {hasAnyScore && (
+                        <td className="num px-3 py-2 font-semibold" style={{ color: 'var(--ink)' }}>
+                          {fmtCell(r.docking_score)}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap px-3 py-2 text-xs font-semibold">
                         <span
                           style={{ color: passed ? 'var(--ok)' : 'var(--refused)' }}

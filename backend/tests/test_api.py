@@ -16,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.dock2md_runner import (
     ALLOWED_DOCKING_EXTENSIONS,
+    MAX_BATCH_BUILD_COMPLEXES,
+    MAX_BATCH_BUILD_FILES,
     _sanitize_existing_docking_yaml,
+    execute_batch_build_in_dir,
     execute_existing_docking_in_dir,
     expand_uploaded_files,
     probe_runtime_versions,
@@ -510,6 +513,8 @@ def test_async_job_http_endpoints_when_fastapi_available():
         hdata = h.json()
         assert hdata["max_live_poses"] == 150
         assert hdata["max_batch_upload_mb"] == 25
+        assert hdata["max_batch_build_files"] == MAX_BATCH_BUILD_FILES
+        assert hdata["max_batch_build_complexes"] == MAX_BATCH_BUILD_COMPLEXES
 
         resp = client.post(
             "/api/existing-docking/jobs",
@@ -551,7 +556,31 @@ def test_bundled_complexes_sample_and_honest_ranking_refusal():
     assert res_ok["complex_keys"] == ["ache_complex"]
     assert "scores_input" not in (res_ok.get("sanitized_yaml") or "")
 
-    # Explicit enabled ranking: with complexes: must be refused by real Dock2MD, NOT silently stripped
+    # 1. Interaction-only ranking (hydrogen_bonds) in complexes: mode succeeds
+    interaction_ranking_complexes_yaml = """complexes:
+  enabled: true
+  path: complexes_in/
+ranking:
+  enabled: true
+  strategy: single
+  primary_metric: hydrogen_bonds
+  metrics:
+    hydrogen_bonds: {}
+output:
+  interactions_csv: output/interactions.csv
+  final_ranking_csv: output/final_ranking.csv
+"""
+    res_ranked = run_existing_docking(
+        yaml_text=interaction_ranking_complexes_yaml,
+        mode="complexes",
+        complex_files=[(comp_spec["complex_file"], sample_path(comp_spec["complex_file"]).read_bytes())],
+    )
+    assert res_ranked["ok"] is True, res_ranked.get("error") or res_ranked.get("stderr")
+    assert len(res_ranked["ranking"]) == 1
+    assert res_ranked["ranking"][0]["compound_id"] == "ache_complex"
+    assert "ache_complex" in res_ranked["complexes"]
+
+    # 2. Score-based ranking (docking_score) in complexes: mode must still be refused honestly
     ranking_in_complexes_yaml = """complexes:
   enabled: true
   path: complexes_in/
@@ -571,7 +600,7 @@ output:
         complex_files=[(comp_spec["complex_file"], sample_path(comp_spec["complex_file"]).read_bytes())],
     )
     assert res_refused["ok"] is False
-    assert "ranking" in (res_refused["error"] or "").lower()
+    assert "docking_score" in (res_refused["error"] or "").lower() or "ranking" in (res_refused["error"] or "").lower()
     assert "complexes" in (res_refused["error"] or "").lower()
 
 
@@ -728,3 +757,261 @@ output:
         assert v_resp.status_code == 200, v_resp.text
         assert v_resp.json()["ok"] is False
         assert "295" in (v_resp.json().get("error") or "")
+
+
+def test_batch_build_limits_and_missing_pose_not_counted_as_failure(tmp_path):
+    rec_raw = sample_path("ache_receptor.pdb").read_bytes()
+    dock_raw = sample_path("ache_donepezil_docking.pdbqt").read_bytes()
+    ref_raw = sample_path("ache_donepezil_ref.sdf").read_bytes()
+
+    # 1. >60 docking files refusal (says "more than 60", not "61")
+    too_many_files = [(f"cmpd_{i:03d}.pdbqt", dock_raw) for i in range(MAX_BATCH_BUILD_FILES + 5)]
+    res_files = execute_batch_build_in_dir(
+        tmp_path / "over_files",
+        receptor_bytes=rec_raw,
+        receptor_filename="ache_receptor.pdb",
+        docking_items=too_many_files,
+        ligand_items=None,
+        engine="vina",
+        mode="visualization",
+        pose="1",
+    )
+    assert res_files["ok"] is False
+    assert f"more than {MAX_BATCH_BUILD_FILES}" in (res_files["error"] or "").lower()
+    assert "61" not in (res_files["error"] or "")
+    assert res_files["built_complexes"] == []
+    assert res_files["failed_items"] == []
+    assert res_files["skipped_items"] == []
+    assert res_files["built_count"] == 0
+    assert res_files["failed_count"] == 0
+    assert res_files["skipped_count"] == 0
+    assert res_files["has_manifest"] is False
+
+    # 2. >100 estimated complexes refusal (25 files x 5 poses = 125 > 100)
+    many_poses_files = [(f"cmpd_{i:02d}.pdbqt", dock_raw) for i in range(25)]
+    res_complexes = execute_batch_build_in_dir(
+        tmp_path / "over_complexes",
+        receptor_bytes=rec_raw,
+        receptor_filename="ache_receptor.pdb",
+        docking_items=many_poses_files,
+        ligand_items=None,
+        engine="vina",
+        mode="visualization",
+        pose="1-5",
+    )
+    assert res_complexes["ok"] is False
+    assert str(MAX_BATCH_BUILD_COMPLEXES) in (res_complexes["error"] or "")
+
+    # 3. Duplicate basenames across subdirectories in a ZIP are refused loudly
+    dup_base_zip = _make_zip_bytes(
+        {
+            "sub_a/same.pdbqt": dock_raw,
+            "sub_b/same.pdbqt": dock_raw,
+        }
+    )
+    res_dup = execute_batch_build_in_dir(
+        tmp_path / "dup_base",
+        receptor_bytes=rec_raw,
+        receptor_filename="ache_receptor.pdb",
+        docking_items=[("dups.zip", dup_base_zip)],
+        ligand_items=None,
+        engine="vina",
+        mode="visualization",
+        pose="1",
+    )
+    assert res_dup["ok"] is False
+    assert "duplicate" in (res_dup["error"] or "").lower()
+
+    # 4. Asking for a pose beyond what exists in a file (e.g. pose 1,12) does NOT inflate failed_count
+    work_missing_pose = tmp_path / "missing_pose"
+    work_missing_pose.mkdir()
+    res_mp = execute_batch_build_in_dir(
+        work_missing_pose,
+        receptor_bytes=rec_raw,
+        receptor_filename="ache_receptor.pdb",
+        docking_items=[("donepezil_clean.pdbqt", dock_raw)],
+        ligand_items=[("donepezil_clean.sdf", ref_raw)],
+        engine="vina",
+        mode="md",
+        pose="1,12",
+    )
+    assert res_mp["ok"] is True, res_mp.get("error") or res_mp.get("stderr")
+    assert res_mp["built_count"] == 1
+    assert res_mp["failed_count"] == 0
+    assert res_mp["failed_items"] == []
+
+    # 5. Non-ZIP folder uploads skip macOS AppleDouble dotfiles (._*) and __MACOSX/ entries
+    folder_expanded = expand_uploaded_files(
+        [
+            ("poses/cmpd.pdbqt", dock_raw),
+            ("poses/._cmpd.pdbqt", b"appledouble-junk"),
+            ("__MACOSX/poses/cmpd.pdbqt", b"macosx-junk"),
+            ("poses/.DS_Store", b"ds-store"),
+        ],
+        allowed_exts=ALLOWED_DOCKING_EXTENSIONS,
+    )
+    assert [p for p, _ in folder_expanded] == ["cmpd.pdbqt"]
+
+
+def test_batch_build_job_store_demo_and_zip():
+    from app.samples import BATCH_BUILD_SAMPLES
+
+    spec = BATCH_BUILD_SAMPLES["ache_bulk_demo"]
+    rec_raw = sample_path(spec["receptor_file"]).read_bytes()
+    dock_items = [(dest, sample_path(src).read_bytes()) for dest, src in spec["docking_entries"]]
+    lig_items = [(dest, sample_path(src).read_bytes()) for dest, src in spec["ligand_entries"]]
+
+    async def _run():
+        store = JobStore(asyncio.Semaphore(1))
+        rec = store.create_job(total_files=len(dock_items))
+
+        def _worker(job: JobRecord):
+            assert job.work_dir is not None
+            res = execute_batch_build_in_dir(
+                job.work_dir,
+                receptor_bytes=rec_raw,
+                receptor_filename=spec["receptor_file"],
+                docking_items=dock_items,
+                ligand_items=lig_items,
+                engine=spec["engine"],
+                mode=spec["mode"],
+                pose=spec["pose"],
+                on_progress=lambda poses_done, line: store.update_progress(
+                    job.job_id, poses_completed=poses_done, last_log=line
+                ),
+            )
+            res["job_id"] = job.job_id
+            res["has_zip"] = bool(res.get("ok") or res.get("built_count", 0) > 0)
+            return res
+
+        store.launch(rec, _worker)
+        for _ in range(120):
+            st = store.get(rec.job_id)
+            assert st is not None
+            if st.status in ("done", "error"):
+                break
+            await asyncio.sleep(0.25)
+
+        final = store.get(rec.job_id)
+        assert final is not None and final.status == "done", final
+        res = final.result
+        assert res is not None and res["ok"] is True, res
+        assert res["built_count"] == 1
+        assert res["failed_count"] == 1
+        assert any("invert" in item["reason"].lower() for item in res["failed_items"])
+        assert res["preview_filename"] == res["built_complexes"][0]["filename"]
+        assert res["preview_pdb"] and "ATOM" in res["preview_pdb"]
+        assert final.poses_completed >= 2
+
+        stem = res["built_complexes"][0]["stem"]
+        pdb_text = store.get_complex_pdb(rec.job_id, stem)
+        assert pdb_text is not None and "ATOM" in pdb_text
+
+        zbytes = store.build_results_zip(rec.job_id)
+        assert zbytes is not None
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            names = set(zf.namelist())
+            assert "batch_manifest.csv" in names
+            assert f"complexes/{res['preview_filename']}" in names
+
+        if final.work_dir and final.work_dir.exists():
+            import shutil
+            shutil.rmtree(final.work_dir, ignore_errors=True)
+
+    asyncio.run(_run())
+
+
+def test_http_batch_build_demo_and_zip_upload():
+    fastapi_testclient = pytest.importorskip("fastapi.testclient")
+    pytest.importorskip("httpx")
+    from app.main import app
+
+    def _poll_job(client, job_id: str) -> dict:
+        payload = None
+        for _ in range(120):
+            r = client.get(f"/api/jobs/{job_id}")
+            assert r.status_code == 200
+            payload = r.json()
+            if payload["status"] in ("done", "error"):
+                return payload
+            time.sleep(0.25)
+        raise AssertionError(f"Job {job_id} did not finish in time: {payload}")
+
+    with fastapi_testclient.TestClient(app) as client:
+        # 1. Bundled ache_bulk_demo: 1 clean pass + 1 stereo refusal
+        resp = client.post("/api/batch-build/jobs", data={"sample_id": "ache_bulk_demo"})
+        assert resp.status_code == 200, resp.text
+        job_id = resp.json()["job_id"]
+
+        done = _poll_job(client, job_id)
+        assert done["status"] == "done", done
+        res = done["result"]
+        assert res["ok"] is True, res.get("error") or res.get("stderr")
+        assert res["built_count"] == 1
+        assert res["failed_count"] == 1
+        assert len(res["built_complexes"]) == 1
+        assert res["preview_filename"] == res["built_complexes"][0]["filename"]
+        assert res["preview_pdb"] and "ATOM" in res["preview_pdb"]
+        assert any("invert" in item["reason"].lower() for item in res["failed_items"])
+
+        # On-demand complex PDB fetch
+        stem = res["built_complexes"][0]["stem"]
+        c_resp = client.get(f"/api/jobs/{job_id}/complex/{stem}")
+        assert c_resp.status_code == 200, c_resp.text
+        assert "ATOM" in c_resp.json()["pdb"]
+
+        # Download ZIP includes batch_manifest.csv and complexes/*.pdb
+        z_resp = client.get(f"/api/jobs/{job_id}/download.zip")
+        assert z_resp.status_code == 200, z_resp.text
+        with zipfile.ZipFile(io.BytesIO(z_resp.content)) as zf:
+            names = set(zf.namelist())
+            assert "batch_manifest.csv" in names
+            assert f"complexes/{res['preview_filename']}" in names
+
+        # 2. ZIP upload of docking poses + ligands
+        rec_raw = sample_path("ache_receptor.pdb").read_bytes()
+        dock_raw = sample_path("ache_donepezil_docking.pdbqt").read_bytes()
+        ref_raw = sample_path("ache_donepezil_ref.sdf").read_bytes()
+
+        dock_zip = _make_zip_bytes(
+            {
+                "poses/lig_a.pdbqt": dock_raw,
+                "poses/lig_b.pdbqt": dock_raw,
+            }
+        )
+        lig_zip = _make_zip_bytes(
+            {
+                "refs/lig_a.sdf": ref_raw,
+                "refs/lig_b.sdf": ref_raw,
+            }
+        )
+        resp_zip = client.post(
+            "/api/batch-build/jobs",
+            data={"engine": "vina", "mode": "md", "pose": "1"},
+            files=[
+                ("receptor_file", ("ache_receptor.pdb", rec_raw, "chemical/x-pdb")),
+                ("docking_files", ("poses.zip", dock_zip, "application/zip")),
+                ("ligand_files", ("refs.zip", lig_zip, "application/zip")),
+            ],
+        )
+        assert resp_zip.status_code == 200, resp_zip.text
+        zip_job_id = resp_zip.json()["job_id"]
+        done_zip = _poll_job(client, zip_job_id)
+        assert done_zip["status"] == "done", done_zip
+        res_zip = done_zip["result"]
+        assert res_zip["ok"] is True, res_zip.get("error") or res_zip.get("stderr")
+        assert res_zip["built_count"] == 2
+        assert res_zip["failed_count"] == 0
+        assert len(res_zip["built_complexes"]) == 2
+
+        # 3. omit_sample_reference=true suppresses bundled ligand injection in --mode md
+        resp_omit = client.post(
+            "/api/batch-build/jobs",
+            data={"sample_id": "ache_bulk_demo", "mode": "md", "omit_sample_reference": "true"},
+        )
+        assert resp_omit.status_code == 200, resp_omit.text
+        done_omit = _poll_job(client, resp_omit.json()["job_id"])
+        assert done_omit["status"] == "done", done_omit
+        res_omit = done_omit["result"]
+        assert res_omit["built_count"] == 0
+        assert res_omit["ligand_file_count"] == 0

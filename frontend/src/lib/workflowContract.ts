@@ -6,7 +6,12 @@ export type SelectionCriterion = 'off' | 'score_threshold' | 'top_percent' | 'to
 export type RequirementsMode = 'none' | 'binding' | 'complex';
 export type RankingStrategy = 'weighted_rank_sum' | 'rank_sum' | 'lexicographic' | 'single';
 export type SimilaritySource = 'profile_csv' | 'pose';
-export type QuickPresetId = 'affinity_hbonds' | 'affinity_only' | 'pocket_profile';
+export type QuickPresetId =
+  | 'affinity_hbonds'
+  | 'affinity_only'
+  | 'pocket_profile'
+  | 'complex_hbonds'
+  | 'complex_hbonds_key_residues';
 
 export type MetricId =
   | 'docking_score'
@@ -169,15 +174,17 @@ A,TYR341,hydrophobic,,,Peripheral anionic site aromatic gorge contact
 
 export const METRIC_META: Record<
   MetricId,
-  { label: string; shortDesc: string; gninaOnly?: boolean; needsPenalize?: boolean }
+  { label: string; shortDesc: string; gninaOnly?: boolean; needsPenalize?: boolean; requiresScore?: boolean }
 > = {
   docking_score: {
     label: 'docking_score',
     shortDesc: 'Engine-native binding affinity score',
+    requiresScore: true,
   },
   docking_score_per_heavy_atom: {
     label: 'docking_score_per_heavy_atom',
     shortDesc: 'Ligand efficiency (score / heavy atoms)',
+    requiresScore: true,
   },
   hydrogen_bonds: {
     label: 'hydrogen_bonds',
@@ -204,16 +211,19 @@ export const METRIC_META: Record<
     label: 'cnn_score',
     shortDesc: 'GNINA CNN pose score',
     gninaOnly: true,
+    requiresScore: true,
   },
   cnn_affinity: {
     label: 'cnn_affinity',
     shortDesc: 'GNINA CNN affinity (pK)',
     gninaOnly: true,
+    requiresScore: true,
   },
   minimized_affinity: {
     label: 'minimized_affinity',
     shortDesc: 'GNINA Vina-minimized affinity (kcal/mol)',
     gninaOnly: true,
+    requiresScore: true,
   },
 };
 
@@ -285,8 +295,8 @@ export function createDefaultConfigForMode(mode: InputMode): WorkflowConfigState
     ],
 
     rankingEnabled: mode !== 'complexes',
-    strategy: 'weighted_rank_sum',
-    primaryMetric: 'docking_score',
+    strategy: mode === 'complexes' ? 'single' : 'weighted_rank_sum',
+    primaryMetric: mode === 'complexes' ? 'hydrogen_bonds' : 'docking_score',
     metricOrder: [...ALL_METRIC_IDS],
     metrics:
       mode === 'interactions_csv'
@@ -294,6 +304,11 @@ export function createDefaultConfigForMode(mode: InputMode): WorkflowConfigState
             docking_score: { enabled: true, weight: 0.5 },
             hydrogen_bonds: { enabled: true, weight: 0.3 },
             important_residue_coverage: { enabled: true, weight: 0.2 },
+          })
+        : mode === 'complexes'
+        ? makeDefaultMetrics({
+            docking_score: { enabled: false, weight: 0.6 },
+            hydrogen_bonds: { enabled: true, weight: 1.0 },
           })
         : makeDefaultMetrics({
             docking_score: { enabled: true, weight: 0.6 },
@@ -317,7 +332,33 @@ export function createDefaultConfigForMode(mode: InputMode): WorkflowConfigState
 }
 
 export function applyQuickPreset(cfg: WorkflowConfigState, preset: QuickPresetId): WorkflowConfigState {
-  if (cfg.inputMode === 'complexes') return cfg;
+  if (cfg.inputMode === 'complexes') {
+    if (preset === 'complex_hbonds_key_residues') {
+      return {
+        ...cfg,
+        rankingEnabled: true,
+        strategy: 'weighted_rank_sum',
+        primaryMetric: 'important_residue_coverage',
+        metrics: makeDefaultMetrics({
+          docking_score: { enabled: false, weight: 0.6 },
+          hydrogen_bonds: { enabled: true, weight: 0.5 },
+          important_residue_coverage: { enabled: true, weight: 0.5 },
+        }),
+      };
+    }
+    // complex_hbonds
+    return {
+      ...cfg,
+      rankingEnabled: true,
+      strategy: 'single',
+      primaryMetric: 'hydrogen_bonds',
+      reqMode: 'none',
+      metrics: makeDefaultMetrics({
+        docking_score: { enabled: false, weight: 0.6 },
+        hydrogen_bonds: { enabled: true, weight: 1.0 },
+      }),
+    };
+  }
 
   if (preset === 'affinity_only') {
     return {
@@ -378,7 +419,22 @@ export function applyQuickPreset(cfg: WorkflowConfigState, preset: QuickPresetId
 }
 
 export function detectActiveQuickPreset(cfg: WorkflowConfigState): QuickPresetId | null {
-  if (!cfg.rankingEnabled || cfg.inputMode === 'complexes') return null;
+  if (!cfg.rankingEnabled) return null;
+  if (cfg.inputMode === 'complexes') {
+    const enabled = getVisibleMetrics(cfg).filter((m) => cfg.metrics[m]?.enabled);
+    if (cfg.strategy === 'single' && enabled.length === 1 && enabled[0] === 'hydrogen_bonds' && cfg.reqMode === 'none') {
+      return 'complex_hbonds';
+    }
+    if (
+      cfg.strategy === 'weighted_rank_sum' &&
+      enabled.length === 2 &&
+      enabled.includes('hydrogen_bonds') &&
+      enabled.includes('important_residue_coverage')
+    ) {
+      return 'complex_hbonds_key_residues';
+    }
+    return null;
+  }
   const enabled = ALL_METRIC_IDS.filter((m) => cfg.metrics[m]?.enabled);
   if (cfg.strategy === 'single' && enabled.length === 1 && enabled[0] === 'docking_score' && cfg.reqMode === 'none') {
     return 'affinity_only';
@@ -419,14 +475,38 @@ export function needsReceptorInCsvMode(cfg: WorkflowConfigState): boolean {
   return false;
 }
 
-export function getPrimaryMetricOptions(engine: DockingEngine): string[] {
+export function needsReceptorInComplexesMode(cfg: WorkflowConfigState): boolean {
+  if (cfg.inputMode !== 'complexes') return false;
+  if (!cfg.rankingEnabled) return false;
+  if (cfg.reqMode !== 'none') return true;
+  if (cfg.metrics.important_residue_coverage?.enabled) return true;
+  if (cfg.metrics.binding_site_coverage?.enabled) return true;
+  if (cfg.metrics.interaction_similarity?.enabled && cfg.similaritySource === 'pose') return true;
+  return false;
+}
+
+export function getPrimaryMetricOptions(engine: DockingEngine, inputMode?: InputMode): string[] {
+  if (inputMode === 'complexes') {
+    return [
+      'hydrogen_bonds',
+      'important_residue_coverage',
+      'binding_site_coverage',
+      'interaction_similarity',
+      'essential_residue_satisfaction',
+    ];
+  }
   return engine === 'gnina'
     ? ['docking_score', 'docking_score_per_heavy_atom', 'cnn_score', 'cnn_affinity', 'minimized_affinity']
     : ['docking_score', 'docking_score_per_heavy_atom'];
 }
 
 export function getVisibleMetrics(cfg: WorkflowConfigState): MetricId[] {
-  return cfg.metricOrder.filter((m) => !METRIC_META[m].gninaOnly || cfg.engine === 'gnina');
+  return cfg.metricOrder.filter((m) => {
+    const meta = METRIC_META[m];
+    if (cfg.inputMode === 'complexes' && meta.requiresScore) return false;
+    if (meta.gninaOnly && cfg.engine !== 'gnina') return false;
+    return true;
+  });
 }
 
 export function evaluateContractWarnings(
@@ -449,7 +529,24 @@ export function evaluateContractWarnings(
     if (!hasComp) {
       warnings.push({ severity: 'warn', message: 'At least one complex .pdb file or .zip archive is required.' });
     }
-    return warnings;
+    if (cfg.rankingEnabled) {
+      const enabledScoreMetrics = ALL_METRIC_IDS.filter(
+        (m) => METRIC_META[m].requiresScore && cfg.metrics[m]?.enabled
+      );
+      if (enabledScoreMetrics.length > 0) {
+        warnings.push({
+          severity: 'error',
+          message: `Score-based metric(s) (${enabledScoreMetrics.join(', ')}) cannot be used in complexes mode because pre-built .pdb files carry no docking score.`,
+        });
+      }
+      if (needsReceptorInComplexesMode(cfg) && !slots.receptorFile) {
+        warnings.push({
+          severity: 'warn',
+          message:
+            'Upload a Receptor PDB in Step 1 to validate key-residue, pocket, active-site requirement, or reference-pose selectors in complexes mode.',
+        });
+      }
+    }
   } else {
     const hasIcsv = Boolean(
       slots.interactionsCsvFile || (slots.dataSource === 'bundled' && slots.interactionsCsvBundledActive)

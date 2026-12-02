@@ -2,6 +2,7 @@ import React from 'react';
 import FileSlotRow from './FileSlotRow';
 import {
   BUNDLED_SAMPLE_BY_MODE,
+  needsReceptorInComplexesMode,
   needsReceptorInCsvMode,
   type UploadSlotState,
   type WorkflowConfigState,
@@ -82,20 +83,31 @@ export default function InputsStep({ config, slots, onSlotsChange }: Props) {
         )}
 
         {config.inputMode === 'complexes' && (
-          <SlotRow
-            label="Pre-built complex PDB(s) or archive"
-            meta=".pdb, .zip · one complex per file (no receptor needed)"
-            required
-            accept=".pdb,.zip"
-            multiple
-            uploadedFiles={slots.complexFiles}
-            bundledLabel={isBundled && slots.complexBundledActive ? sampleMeta.files.complexes : null}
-            onPickFiles={(files) => onSlotsChange({ complexFiles: files })}
-            onClearUploaded={() => onSlotsChange({ complexFiles: [] })}
-            onDismissBundled={() => onSlotsChange({ complexBundledActive: false })}
-            onRestoreBundled={() => onSlotsChange({ complexBundledActive: true })}
-            canRestoreBundled={isBundled && !slots.complexBundledActive}
-          />
+          <>
+            <SlotRow
+              label="Pre-built complex PDB(s) or archive"
+              meta=".pdb, .zip · one complex per file"
+              required
+              accept=".pdb,.zip"
+              multiple
+              uploadedFiles={slots.complexFiles}
+              bundledLabel={isBundled && slots.complexBundledActive ? sampleMeta.files.complexes : null}
+              onPickFiles={(files) => onSlotsChange({ complexFiles: files })}
+              onClearUploaded={() => onSlotsChange({ complexFiles: [] })}
+              onDismissBundled={() => onSlotsChange({ complexBundledActive: false })}
+              onRestoreBundled={() => onSlotsChange({ complexBundledActive: true })}
+              canRestoreBundled={isBundled && !slots.complexBundledActive}
+            />
+            <SlotRow
+              label="Receptor PDB"
+              meta=".pdb, .pdbqt · optional — needed for key-residue / pocket / reference-pose ranking"
+              required={needsReceptorInComplexesMode(config)}
+              accept=".pdb,.pdbqt"
+              uploadedFiles={slots.receptorFile ? [slots.receptorFile] : []}
+              onPickFiles={(files) => onSlotsChange({ receptorFile: files[0] || null })}
+              onClearUploaded={() => onSlotsChange({ receptorFile: null })}
+            />
+          </>
         )}
 
         {config.inputMode === 'interactions_csv' && (

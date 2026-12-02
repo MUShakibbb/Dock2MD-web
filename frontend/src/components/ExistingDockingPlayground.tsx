@@ -51,7 +51,10 @@ function buildYamlFromState(cfg: WorkflowConfigState, slots: UploadSlotState): s
   const isBundled = slots.dataSource === 'bundled';
   const hasLigands =
     cfg.inputMode === 'docking' && (slots.ligandFiles.length > 0 || (isBundled && slots.ligandBundledActive));
-  const hasReceptor = Boolean(slots.receptorFile || (isBundled && slots.receptorBundledActive));
+  const hasBundledReceptor = Boolean(
+    isBundled && slots.receptorBundledActive && BUNDLED_SAMPLE_BY_MODE[cfg.inputMode].files.receptor
+  );
+  const hasReceptor = Boolean(slots.receptorFile || hasBundledReceptor);
   const hasScoresInput = cfg.inputMode === 'docking' && Boolean(slots.scoresInputFile);
   return buildWorkflowYaml(cfg, {
     hasLigands,
@@ -108,6 +111,7 @@ function appendWorkflowFormData(
     if (slots.scoresInputFile) fd.append('scores_input_file', slots.scoresInputFile);
   } else if (cfg.inputMode === 'complexes') {
     for (const f of slots.complexFiles) fd.append('complex_files', f);
+    if (slots.receptorFile) fd.append('receptor_file', slots.receptorFile);
   } else {
     if (slots.interactionsCsvFile) fd.append('interactions_csv_file', slots.interactionsCsvFile);
     if (slots.summaryCsvFile) fd.append('summary_csv_file', slots.summaryCsvFile);
@@ -115,21 +119,19 @@ function appendWorkflowFormData(
     if (slots.receptorFile) fd.append('receptor_file', slots.receptorFile);
   }
 
-  if (cfg.inputMode !== 'complexes') {
-    if (slots.refPoseFile) {
-      fd.append('reference_pose_file', slots.refPoseFile);
-      if (slots.refLigandFile) fd.append('reference_ligand_file', slots.refLigandFile);
-    }
-    if (slots.profileCsvFile) {
-      fd.append('profile_csv_file', slots.profileCsvFile);
-    } else if (
-      cfg.rankingEnabled &&
-      cfg.metrics.interaction_similarity?.enabled &&
-      cfg.similaritySource === 'profile_csv' &&
-      cfg.profileCsvText.trim()
-    ) {
-      fd.append('profile_csv_text', cfg.profileCsvText);
-    }
+  if (slots.refPoseFile) {
+    fd.append('reference_pose_file', slots.refPoseFile);
+    if (slots.refLigandFile) fd.append('reference_ligand_file', slots.refLigandFile);
+  }
+  if (slots.profileCsvFile) {
+    fd.append('profile_csv_file', slots.profileCsvFile);
+  } else if (
+    cfg.rankingEnabled &&
+    cfg.metrics.interaction_similarity?.enabled &&
+    cfg.similaritySource === 'profile_csv' &&
+    cfg.profileCsvText.trim()
+  ) {
+    fd.append('profile_csv_text', cfg.profileCsvText);
   }
 }
 
@@ -273,9 +275,21 @@ export default function ExistingDockingPlayground() {
   const handleInjectFault = (kind: 'mistyped_residue' | 'placeholder' | 'typo_key' | 'complexes_ranking') => {
     let base = buildYamlFromState(config, slots);
     if (kind === 'complexes_ranking') {
-      base = `${base.trimEnd()}\n\nranking:\n  enabled: true\n  strategy: single\n  primary_metric: docking_score\n  metrics:\n    docking_score: {}\n`;
+      const scoreRankingBlock =
+        '\nranking:\n  enabled: true\n  strategy: single\n  primary_metric: docking_score\n  metrics:\n    docking_score: {}\n';
+      if (base.includes('\nranking:')) {
+        base = base.replace(/\nranking:[\s\S]*?(?=\noutput:)/, scoreRankingBlock);
+      } else {
+        base = `${base.trimEnd()}\n${scoreRankingBlock}`;
+      }
+      if (!base.includes('final_ranking_csv:')) {
+        base = base.replace(
+          'interactions_csv: output/interactions.csv',
+          'interactions_csv: output/interactions.csv\n  final_ranking_csv: output/final_ranking.csv'
+        );
+      }
     } else if (kind === 'mistyped_residue') {
-      if (config.inputMode === 'interactions_csv' && !base.includes('receptor:')) {
+      if ((config.inputMode === 'interactions_csv' || config.inputMode === 'complexes') && !base.includes('receptor:')) {
         base = `receptor: receptor.pdb\n\n${base}`;
       }
       if (base.includes('A:PHE295')) {
@@ -292,7 +306,11 @@ export default function ExistingDockingPlayground() {
         '\nbinding_requirements:\n  enabled: true\n  mode: filter\n  essential_residues:\n    - residue: A:***\n      interaction: hydrogen_bond\n\nranking:'
       );
     } else if (kind === 'typo_key') {
-      base = base.replace('strategy:', 'stratgey:');
+      if (base.includes('strategy:')) {
+        base = base.replace('strategy:', 'stratgey:');
+      } else {
+        base = base.replace('ranking:\n  enabled: false', 'ranking:\n  enabled: true\n  stratgey: single');
+      }
     }
     setYamlText(base);
     setRawEdited(true);
@@ -423,7 +441,9 @@ export default function ExistingDockingPlayground() {
 
   const runButtonLabel =
     config.inputMode === 'complexes'
-      ? 'Run PLIP on Complexes'
+      ? config.rankingEnabled
+        ? 'Run PLIP + Rank'
+        : 'Run PLIP on Complexes'
       : config.inputMode === 'interactions_csv'
       ? config.rankingEnabled
         ? 'Run CSV Ranking'

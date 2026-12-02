@@ -16,7 +16,7 @@ Open the **[Existing-Docking & Live PLIP Workbench](/playground/existing-docking
 | Input Mode | Required Inputs | Behavior & Constraints |
 |---|---|---|
 | **`docking:`** | `receptor`, `path`, optional `ligand_dir`, `engine` | Reconstructs poses transiently, runs PLIP 3.0.0, and ranks |
-| **`complexes:`** | `path` (complex PDB dir), optional `ligand_resname` | Runs PLIP directly; **`ranking:` is refused** (scoreless complexes carry no docking score) |
+| **`complexes:`** | `path` (complex PDB dir), optional `ligand_resname` | Runs PLIP directly; supports interaction-only `ranking:` (score metrics like `docking_score` / GNINA terms are refused; add top-level `receptor:` if residue rules are enabled) |
 | **`interactions_csv:`** | `path` to prior `interactions.csv` (+ `.summary.csv`) | Skips reconstruction & PLIP for `<1 s` re-ranking and requirement eligibility gating; add top-level `receptor:` if residue rules are enabled |
 
 ---
