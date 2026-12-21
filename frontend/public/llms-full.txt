@@ -7,6 +7,7 @@
 > **Portability Delta (`v0.5.1`, `DD-509`, `EV-BENCH-319`):** Adds experimental Apple Silicon macOS (`arm64`) and native Windows (`win-64`) CLI support plus 3-OS GitHub-hosted CI with **zero scientific, algorithmic, MD Protocol v1, execution/resume, or benchmark changes relative to `v0.5.0`**.
 > **License:** MIT (Python core, notebook, templates). External GPL-2.0-only tools (`PLIP 3.0.0`, `Open Babel 3.1.1`) are user-installed via `conda-forge` (`environment.yml` / `environment-windows.yml`) and excluded from pip metadata (`DD-245`, `THIRD_PARTY_LICENSES.md`).
 > **Companion Website & Stateless Playgrounds:** `https://dock2md.pages.dev` (human minimalist docs + live `dock2md 0.5.1` browser workbenches; does not alter `v0.5.0` Table 1 row `L9`).
+> **In-Repository Mirror (`main`):** `https://github.com/MUShakibbb/Dock2MD/blob/main/AI_AGENT_GUIDE.md` (canonical single-file AI-agent guide tracked directly inside the Dock2MD repository, including any post-`v0.5.1` `main` updates).
 
 ---
 
@@ -20,6 +21,91 @@
    - `ranking.primary_metric` selects each compound's representative pose / pose cohort (`select_pose_cohort`, intra-compound ties break by lowest pose number). **Compound-level ranking ties** in `rank_compounds` break deterministically by ascending **`compound_id`** (`_assign_ranks_by_key`), never by `primary_metric`.
    - `dock2md profile-template` uses **`-d/--docking <pose_file>`** + **`--pose <1-based-index>`** (default `"1"`) or **`-c/--complex <cocrystal.pdb>`** (ignore the legacy comment `--pose binder.pdb` in `templates/interaction_profile.csv`).
 6. **Honest scientific boundaries:** Never claim Dock2MD predicts ligand protonation/pKa/tautomers (user supplies the target biological microstate in `-l`) or improves retrospective virtual-screening BEDROC/AUC or Murcko-CV QSAR accuracy over standalone docking or ECFP4. Keep **MD Protocol v1** (`gromacs`) as default; treat **Protocol v2**, **OpenMM backend**, **`export-dataset --pharmacophore`**, and **macOS/Windows native CLI** as **Experimental**.
+
+---
+
+## 0.1 Workflow Decision Trees ("Which Command / Template Should I Run?")
+
+### Compound Acquisition & Docking
+```text
+Start: What do you need to do with a ligand library or receptor?
+├─ Need bioactivity-filtered ligands from ChEMBL?
+│   ├─ Have UniProt ID only?       -> dock2md chembl resolve-target --uniprot <ID>
+│   └─ Have ChEMBL target ID?      -> dock2md chembl retrieve chembl.yaml -o chembl_out/
+├─ Need physicochemical / PAINS / ADMET-AI triage before docking?
+│   └─ dock2md filter --ligands lib.smi --filter-config filtering.yaml -o filtered.csv
+├─ Need to inspect receptor geometry or expand biological assembly (REMARK 350)?
+│   ├─ Multi-chain / biological unit -> dock2md expand-assembly -r raw.pdb -o bio.pdb
+│   ├─ Identify co-crystal ligand    -> dock2md detect-ligand complex.pdb
+│   └─ Compute docking search box    -> dock2md box --complex complex.pdb --format vina
+├─ Need to validate a docking protocol by cognate redocking (symmetry-corrected RMSD + PNG)?
+│   └─ dock2md validate-docking --complex cocrystal.pdb [-r / --reference-ligand] -o val/
+├─ Need docking ONLY (no PLIP interactions or ranking yet)?
+│   └─ dock2md dock --config workflow_minimal.yaml  (or CLI flags + --score-threshold)
+└─ Need end-to-end docking + PLIP 3.0.0 + active-site filtering + multi-metric ranking?
+    └─ dock2md init proj --template standard -> edit workflow.yaml
+       -> dock2md validate-config workflow.yaml -> dock2md run --config workflow.yaml
+```
+
+### Ligand & Complex Reconstruction
+```text
+Start: You have a 3D pose (e.g. .pdbqt / .pdb / .dlg) + a chemistry reference (-l .sdf / .mol2)
+├─ Need ONLY a chemically verified, explicit-H ligand .sdf for MD parameterization?
+│   └─ dock2md reconstruct-ligand -d pose.pdbqt -l ref.sdf --pose 1 -o ligand_ready.sdf
+│      (or -c complex.pdb -l ref.sdf -o ligand_ready.sdf for an existing complex PDB)
+├─ Need ONE verified protein-ligand complex.pdb ready for GROMACS / OpenMM / CHARMM-GUI / PLIP?
+│   ├─ Separate receptor + docked pose -> dock2md build -r rec.pdb -d pose.pdbqt -l ref.sdf --mode md -o out/
+│   └─ Already-merged complex.pdb needing restored ligand chemistry -> dock2md prepare-complex -c raw.pdb -l ref.sdf -o clean.pdb
+├─ Need MANY complexes reconstructed from a docking directory + reference directory?
+│   └─ dock2md batch -r rec.pdb -d docking_dir/ -l ref_dir/ --mode md -o complexes/
+└─ Need direct heavy-atom ligand RMSD between two aligned complex PDBs (non-symmetry-corrected)?
+    └─ dock2md compare ref_complex.pdb target_complex.pdb
+```
+
+### Existing-Docking Interactions, Active-Site Ranking & ML Dataset Export
+```text
+Start: You already have docked poses, pre-built complexes, or interactions.csv
+├─ Want PLIP 3.0.0 profiling + Boolean active-site rules + multi-metric ranking?
+│   ├─ Optional curated target CSV -> dock2md profile-template -c cocrystal.pdb -o profile.csv
+│   └─ Edit workflow_existing_docking.yaml (enable EXACTLY ONE of: docking | complexes | interactions_csv)
+│      -> dock2md validate-config --kind interactions workflow_existing_docking.yaml
+│      -> dock2md interactions --config workflow_existing_docking.yaml
+├─ Already have interactions.csv + summary.csv and ONLY want fast (<1 s) re-ranking?
+│   └─ dock2md rank --config workflow_existing_docking.yaml
+├─ Want reference-ligand interaction retention screening on existing poses?
+│   ├─ One step -> dock2md screen -r rec.pdb -d docking/ --reference-id REF --reference-pose 1 -o screen_out/
+│   └─ From existing interactions.csv -> dock2md fingerprint -i interactions.csv -s interactions.summary.csv -o fp.csv
+└─ Want an ML/QSAR feature bundle (binary/quality matrices, Murcko scaffolds, optional MD occupancy)?
+    ├─ From existing interactions.csv -> dock2md export-dataset -i interactions.csv -o ml_dataset/ [--actives ...] [--md-runs ...]
+    └─ Declarative pipeline -> dock2md export-dataset --write-template model_dataset.yaml
+       -> dock2md validate-config --kind auto model_dataset.yaml -> dock2md export-dataset --config model_dataset.yaml
+```
+
+### Molecular Dynamics
+```text
+Start: What MD system and scale do you need?
+├─ Protein-only (apo) simulation -> dock2md md init --template apo -> validate-config -> md run md_apo.yaml
+├─ Single protein-ligand (GAFF2 or OpenFF) -> dock2md md init --template standard -> validate-config -> md run md_standard.yaml
+│  (or quick 1-liner: dock2md md run --complex complex.pdb --ligand ref.sdf --forcefield gaff2 --time 10)
+├─ Single protein-ligand (CHARMM36 / CGenFF / CHARMM-GUI) -> dock2md md init --template charmm -> md run md_charmm.yaml
+├─ Pre-MD checks + parameterization + prep/prepared.json only -> dock2md md prepare <md_config.yaml>
+├─ Interrupted MD run -> dock2md md run <exact_same_config.yaml> --resume [--threads N] [--device auto|cpu|gpu]
+├─ Multi-ligand / multi-sim / sweep batch -> dock2md validate-config --kind md-batch md_batch.yaml -> dock2md md batch md_batch.yaml
+├─ Monitor live GROMACS run -> dock2md md progress <workspace> [--v2]   (not supported on OpenMM)
+└─ Overlay trajectory CSV metrics -> dock2md md plot --series run1/analysis/rmsd.csv=LigA --metric rmsd -o plots/
+```
+
+## 0.2 Force-Field × Engine × Input × OS Compatibility & Parameterization Matrix
+
+| Force Field & Template | Parameterization Tool / External Inputs | Default Cutoff | Supported Engines | Supported `input:` Modes | Protocol Support | OS Support |
+|---|---|---|---|---|---|---|
+| **GAFF2 / AMBER14SB** (`md_standard.yaml`) | Automated via `ACPYPE` (`2023.10.27`) + `AmberTools` (`24.8`, AM1-BCC); requires `reference` with target protonation & explicit H | `1.2 nm` (`DD-136`) | `gromacs` (default), `openmm` | `complex`, `receptor_and_pose` | `v1` (frozen default); `v2` (**GROMACS only**) | Linux/WSL2 full; macOS arm64 CPU (`--device cpu`); Windows native: use WSL2 |
+| **OpenFF / SMIRNOFF** (`md_standard.yaml`) | Automated via `openff-toolkit` (`0.18.1`) + `openff-interchange` (`0.5.3`, `openff-2.2.0.offxml`); requires `reference` | `0.9 nm` | `gromacs`, `openmm` | `complex`, `receptor_and_pose` | `v1`; `v2` (**GROMACS only**) | Linux/WSL2 full; macOS arm64 CPU; Windows native: use WSL2 |
+| **CHARMM36 / CGenFF (user files)** (`md_charmm.yaml`) | User-supplied `charmm36-*.ff` (`ff_dir`), CGenFF `.str` + `.mol2`, `cgenff_charmm2gmx.py` | `1.2 nm` (`1.0–1.2 nm` switch, `DispCorr=no`) | **`gromacs` ONLY** | `complex_cgenff`, `receptor_and_pose_cgenff` | `v1` (default); `v2` | Linux/WSL2 full; macOS arm64 CPU; Windows native: use WSL2 |
+| **CHARMM36 / CHARMM-GUI** (`md_charmm.yaml`) | User-supplied CHARMM-GUI project dir(s) | `1.2 nm` (`1.0–1.2 nm` switch, `DispCorr=no`) | `gromacs`, `openmm` | `charmm_gui` (both), `charmm_gui_split` (`.pdb` both; **`.pdbqt` GROMACS only**) | `v1`; `v2` (**GROMACS only**) | Linux/WSL2 full; macOS arm64 CPU; Windows native: use WSL2 |
+| **Apo (Protein-Only)** (`md_apo.yaml`) | Protein FF only (`gaff2`, `openff`, or `charmm36` with `ff_dir`); ligand-param keys refused | FF-owned (`1.2` / `0.9 nm`) | `gromacs` (all 3); `openmm` (`gaff2`/`openff` only) | `apo` | **`v1` ONLY** (`v2` refused on apo) | Linux/WSL2; macOS arm64 CPU; **Windows native: OpenMM apo + resume works natively** |
+
+**Load-time refused analysis keys:** Under `engine: openmm`, remove GROMACS-only `sasa`, `thermodynamics`, `water_site` from `analysis.capabilities` (and avoid `solvation.box.type: triclinic`). Under `md_apo.yaml`, omit ligand-dependent `sasa`, `interaction_persistence`, `ligand_com`, `ligand_rmsd`, `reference_interactions`. Across all engines, `mmpbsa` is refused.
 
 ---
 

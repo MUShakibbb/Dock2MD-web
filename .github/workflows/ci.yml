@@ -24,6 +24,7 @@ jobs:
         run: |
           test -f dist/index.html
           test -f dist/robots.txt
+          test -f dist/_redirects
           test -f dist/llms.txt
           test -f dist/llms-full.txt
           test -f dist/sitemap-index.xml

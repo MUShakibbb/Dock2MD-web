@@ -7,7 +7,7 @@ description: Engineering cookbook for LLM coding agents and CI pipelines invokin
 
 Raw chemistry tools (`obabel`, `gmx pdb2gmx`, custom RDKit glue) routinely exit `0` on broken receptors or flipped stereoisomers. Dock2MD exposes deterministic CLI exit codes, outcome markers, and JSON provenance so autonomous agents and CI jobs catch refusals mechanically.
 
-**Machine-readable endpoints:** [`/llms.txt`](/llms.txt) (concise map) · [`/llms-full.txt`](/llms-full.txt) (full CLI & contract reference)
+**Machine-readable endpoints:** [`/llms.txt`](/llms.txt) (concise map) · [`/llms-full.txt`](/llms-full.txt) (full CLI, decision trees, force-field matrix & contract reference) · [`AI_AGENT_GUIDE.md`](https://github.com/MUShakibbb/Dock2MD/blob/main/AI_AGENT_GUIDE.md) (in-repository GitHub mirror)
 
 ---
 
