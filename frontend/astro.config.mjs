@@ -167,6 +167,7 @@ export default defineConfig({
         ThemeSelect: './src/components/ThemeSelect.astro',
         Header: './src/components/Header.astro',
         Footer: './src/components/Footer.astro',
+        PageTitle: './src/components/PageTitle.astro',
       },
       sidebar: [
         {
@@ -215,6 +216,7 @@ export default defineConfig({
         {
           label: 'Reference & Comparisons',
           items: [
+            { label: 'AI Agent Guide (Single Page)', slug: 'reference/ai-agent-guide' },
             { label: 'CLI Commands (23)', slug: 'reference/cli-commands' },
             { label: 'YAML Templates (13)', slug: 'reference/yaml-templates' },
             { label: 'Tool Comparison & FAQ', slug: 'reference/comparison-and-faq' },

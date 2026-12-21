@@ -24,9 +24,11 @@ jobs:
         run: |
           test -f dist/index.html
           test -f dist/robots.txt
+          test -f dist/_redirects
           test -f dist/llms.txt
           test -f dist/llms-full.txt
           test -f dist/sitemap-index.xml
+          test -f dist/reference/ai-agent-guide/index.html
           test -f dist/playground/index.html
           test -f dist/playground/reconstruct/index.html
           test -f dist/playground/complex/index.html

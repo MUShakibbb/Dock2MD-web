@@ -1,0 +1,7 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const isHome = Astro.url.pathname === '/' || Astro.url.pathname === '';
+---
+
+{!isHome && <Default {...Astro.props}><slot /></Default>}
