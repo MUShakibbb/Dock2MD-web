@@ -6,8 +6,7 @@
 > **Zenodo Archives:** Software Concept DOI (all versions) `https://doi.org/10.5281/zenodo.24650807`; Frozen `v0.5.0` manuscript code archive `https://doi.org/10.5281/zenodo.24650808`; Benchmarks & tables archive `https://doi.org/10.5281/zenodo.24582762`; UOX `4 x 100 ns` MD trajectories `https://doi.org/10.5281/zenodo.24614485`.
 > **Portability Delta (`v0.5.1`, `DD-509`, `EV-BENCH-319`):** Adds experimental Apple Silicon macOS (`arm64`) and native Windows (`win-64`) CLI support plus 3-OS GitHub-hosted CI with **zero scientific, algorithmic, MD Protocol v1, execution/resume, or benchmark changes relative to `v0.5.0`**.
 > **License:** MIT (Python core, notebook, templates). External GPL-2.0-only tools (`PLIP 3.0.0`, `Open Babel 3.1.1`) are user-installed via `conda-forge` (`environment.yml` / `environment-windows.yml`) and excluded from pip metadata (`DD-245`, `THIRD_PARTY_LICENSES.md`).
-> **Companion Website & Stateless Playgrounds:** `https://dock2md.pages.dev` (human minimalist docs + live `dock2md 0.5.1` browser workbenches; does not alter `v0.5.0` Table 1 row `L9`).
-> **In-Repository Mirror (`main`):** `https://github.com/MUShakibbb/Dock2MD/blob/main/AI_AGENT_GUIDE.md` (canonical single-file AI-agent guide tracked directly inside the Dock2MD repository, including any post-`v0.5.1` `main` updates).
+> **Companion Website & Stateless Playgrounds:** `https://dock2md.pages.dev` (human minimalist docs, rendered single-page AI Agent Guide at `https://dock2md.pages.dev/reference/ai-agent-guide/`, and live `dock2md 0.5.1` browser workbenches; does not alter `v0.5.0` Table 1 row `L9`).
 
 ---
 
